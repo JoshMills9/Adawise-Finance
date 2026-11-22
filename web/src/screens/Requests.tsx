@@ -349,7 +349,7 @@ function SaveMeFlow({ r, onExit }: { r: SaveMeRequest; onExit: () => void }) {
     setStage('processing')
     setTimeout(() => {
       requestStore.update(r.id, { status: 'approved' })
-      supportStore.update(r.supportedId, (s) => ({ ...s, saved: s.saved + r.amount }))
+      supportStore.update(r.supportedId, (s) => ({ ...s, saved: (s.saved ?? 0) + r.amount }))
       noticeStore.push({ kind: 'saveme', text: `You rescued ${name}'s ${r.goalName} with ${ghs(r.amount, 0)}` })
       setStage('done')
     }, 1600)

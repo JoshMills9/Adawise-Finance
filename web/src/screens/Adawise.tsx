@@ -33,21 +33,20 @@ import {
   withdrawRule,
   SHOW_EMERGENCY,
 } from '../lib/demoData'
-import { contributeWithSlice, usePocket, withdrawFromPocket } from '../lib/emergency'
+import { usePocket } from '../lib/emergency'
 import { PocketSheet } from '../components/pocket'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
 import { CircleInvites } from '../components/circleInvites'
 import { ACTIVITY_LIMIT, EmptyState, HeartIcon, MoneySheet, Progress, Radio, Sheet, PrimaryButton, ShowAllToggle } from '../components/ada'
 import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
-import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawFromGoal, withdrawFromWallet } from '../lib/adawise'
-import { noticeStore, useBadges, useCircles, useGoals, useRequests, useSaveMe, useSupporting, useUnreadCount, useWallet, type WalletEntry } from "../lib/goalStore"
+import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawFromGoal, withdrawFromPocket, withdrawFromWallet } from '../lib/adawise'
+import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet, type WalletEntry } from "../lib/goalStore"
 
 const ADA_DARK = '#12212F'
 
 type Icon = ComponentType<{ size?: number }>
 /** Max items per list on the Adawise home; the arrows open the full lists */
-const HOME_LIMIT = 3
 /** The swipeable highlight cards (Save Me left, fixed deposits, WiseBadges, circles) */
 const SHOW_HIGHLIGHTS = false
 
@@ -63,12 +62,11 @@ export function Adawise() {
   const badges = useBadges()
   const unread = useUnreadCount()
   const pending = useRequests().filter((r) => r.status === 'pending')
-  const supporting = useSupporting()
   const pendingInvites = pending.filter((r) => r.kind === 'invite').length
   const pendingSaveMe = pending.filter((r) => r.kind === 'saveme').length
   const wallet = useWallet()
   const pocket = usePocket()
-  // Pocket money sits in the wallet but is ring-fenced: plain wallet withdrawals leave it alone
+  // The pocket is its own account on the server: it isn't part of the wallet balance
   const pocketHeld = SHOW_EMERGENCY ? pocket.balance : 0
   const [pocketOpen, setPocketOpen] = useState(false)
   const [paying, setPaying] = useState<Goal | null>(null)
@@ -80,7 +78,7 @@ export function Adawise() {
   const total = wallet.summary?.total ?? computed.total + wallet.balance
   const locked = wallet.summary?.locked ?? computed.locked
   const available = wallet.summary?.available ?? computed.available + wallet.balance
-  const canWithdraw = wallet.balance > 0 || goals.some((g) => g.saved > 0 && withdrawRule(g).allowed)
+  const canWithdraw = wallet.balance > 0 || pocketHeld > 0 || goals.some((g) => g.saved > 0 && withdrawRule(g).allowed)
   const [depositing, setDepositing] = useState(false)
   const money = (n: number) => (hidden ? 'GHS ****' : ghs(n))
   const activity = recentActivity(goals, wallet.activity)
@@ -299,24 +297,6 @@ export function Adawise() {
           <ShowAllToggle count={activity.length} open={showAllActivity} onToggle={() => setShowAllActivity((v) => !v)} />
         </section>
 
-        {/* ---- Goals you support (you're their accountability partner) ---- */}
-        {SHOW_PARTNER_SIDE && supporting.length > 0 && (
-          <>
-            <SectionHeader title="Goals you support" onMore={() => navigate('/adawise/supporting')} />
-            <section className="flex flex-col gap-3 px-4">
-              {supporting.slice(0, HOME_LIMIT).map((sg) => (
-                <SupportedCard
-                  key={sg.id}
-                  goal={sg}
-                  onCheer={() => {
-                    noticeStore.push({ kind: 'partner', text: `You cheered on ${sg.person} for ${sg.goalName}` })
-                    toast(`Encouragement sent to ${sg.person}`)
-                  }}
-                />
-              ))}
-            </section>
-          </>
-        )}
       </main>
       {/* Pay a scheduled contribution right here: straight to payment approval */}
       <MoneySheet
@@ -325,7 +305,7 @@ export function Adawise() {
         title="Confirm payment"
         to={paying?.name ?? ''}
         fixedAmount={paying?.nextContribution?.amount}
-        run={(amt) => (SHOW_EMERGENCY ? contributeWithSlice(paying!.id, amt) : contributeToGoal(paying!.id, amt))}
+        run={(amt) => contributeToGoal(paying!.id, amt)}
         onClose={() => setPaying(null)}
         onDone={(amt) => {
           toast(`${ghs(amt)} saved to ${paying?.name}`)
@@ -350,7 +330,7 @@ export function Adawise() {
       <WithdrawSourceSheet
         open={withdrawing}
         goals={goals}
-        walletBalance={Math.max(0, wallet.balance - pocketHeld)}
+        walletBalance={wallet.balance}
         pocketBalance={pocketHeld}
         onClose={() => setWithdrawing(false)}
         onPick={(src) => {
@@ -485,13 +465,11 @@ const TYPE_ICON: Record<Goal['type'], Icon> = {
   flexible: DropletIcon,
 }
 
-/** "Saving with Kofi", "Supported by Esi & Yaw", "Invites sent to Kofi & Esi"… */
+/** "Supported by Esi & Yaw", "Invites sent to Kofi & Esi"… */
 function partnerSummary(ps: NonNullable<Goal['partners']>) {
   const names = ps.map((p) => p.name).join(' & ')
   if (ps.every((p) => p.status === 'invited')) return `${ps.length > 1 ? 'Invites' : 'Invite'} sent to ${names}`
-  if (ps.every((p) => p.role === 'saver')) return `Saving with ${names}`
-  if (ps.every((p) => p.role === 'supporter')) return `Supported by ${names}`
-  return names
+  return `Supported by ${names}`
 }
 
 export function GoalCard({ goal: g, money, onClick }: { goal: Goal; money: (n: number) => string; onClick: () => void }) {
@@ -554,7 +532,7 @@ export function ContributionRow({ goal: g, money, onPay, onOpen }: { goal: Goal;
         <p className="truncate text-[12.5px] text-muted">
           <span className="hidden narrow:inline">{money(g.nextContribution!.amount)} · </span>
           Due {shortDate(g.nextContribution!.due)}
-          <span className="narrow:hidden"> · {g.partners?.some((p) => p.role === 'saver') ? 'Circle' : 'Personal'}</span>
+          <span className="narrow:hidden"> · Personal</span>
         </p>
       </div>
       <p className="shrink-0 text-[15px] font-bold text-ink narrow:hidden">{money(g.nextContribution!.amount)}</p>
@@ -597,8 +575,9 @@ export function CircleCard({ circle: c, onClick }: { circle: Circle; onClick: ()
   )
 }
 
-export function SupportedCard({ goal: s, onCheer }: { goal: SupportedGoal; onCheer: () => void }) {
-  const pct = Math.min(100, Math.round((s.saved / s.target) * 100))
+/** Someone else's goal you're a partner on: progress only, never amounts (onCheer: demo partner side only) */
+export function SupportedCard({ goal: s, onCheer }: { goal: SupportedGoal; onCheer?: () => void }) {
+  const pct = Math.min(100, Math.round(s.percent ?? (s.target ? ((s.saved ?? 0) / s.target) * 100 : 0)))
   return (
     <div className="rounded-[16px] bg-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
       <div className="flex items-center gap-3">
@@ -607,15 +586,17 @@ export function SupportedCard({ goal: s, onCheer }: { goal: SupportedGoal; onChe
           <p className="text-[15px] font-bold leading-snug text-ada-dark">
             {s.person} · {s.goalName}
           </p>
-          <p className="truncate text-[12.5px] text-muted">{s.streak}</p>
+          {s.streak && <p className="truncate text-[12.5px] text-muted">{s.streak}</p>}
         </div>
-        <button type="button" onClick={onCheer} className="h-[32px] shrink-0 rounded-full border-2 border-ada px-3 text-[13px] narrow:px-2 font-semibold text-ada active:bg-ada-soft">
-          Cheer
-        </button>
+        {onCheer && (
+          <button type="button" onClick={onCheer} className="h-[32px] shrink-0 rounded-full border-2 border-ada px-3 text-[13px] narrow:px-2 font-semibold text-ada active:bg-ada-soft">
+            Cheer
+          </button>
+        )}
       </div>
       <Progress value={pct} />
       <div className="flex justify-between text-[12.5px] text-muted">
-        <span>{GOAL_TYPE_LABEL[s.type]} · {s.role === 'saver' ? 'Saving together' : 'You support'}</span>
+        <span>{GOAL_TYPE_LABEL[s.type]} · You support</span>
         <span className="font-semibold text-ada-dark">{pct}%</span>
       </div>
     </div>
@@ -725,8 +706,8 @@ function recentActivity(goals: Goal[], walletActivity: WalletEntry[]): FeedItem[
       const k = FEED[w.kind]
       const goal = nameOf(w.goalId)
       let sub = goal ?? 'Adawise wallet'
-      if (w.kind === 'deposit') sub = goal ? (w.source === 'wallet' ? `${goal} · from Available` : goal) : 'From MoMo · to Available'
-      else if (w.kind === 'withdrawal') sub = goal ? (w.to === 'wallet' ? `${goal} · to Available` : goal) : 'Adawise wallet · to MoMo'
+      if (w.kind === 'deposit') sub = goal ? (w.source === 'wallet' ? `${goal} · from Available` : goal) : w.fromPocket ? 'Emergency pocket · to Available' : 'From MoMo · to Available'
+      else if (w.kind === 'withdrawal') sub = goal ? (w.to === 'wallet' ? `${goal} · to Available` : goal) : w.fromPocket ? 'Emergency pocket · to MoMo' : 'Adawise wallet · to MoMo'
       else if (w.kind === 'credit') sub = `${goal ?? 'Adawise wallet'} · to Available`
       return { id: w.id, date: w.date, title: k.title, sub, amount: w.amount, sign: k.sign, icon: k.icon, goalId: w.goalId }
     })

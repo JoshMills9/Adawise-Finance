@@ -2,8 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { ADA_DARK, DetailHeader, EmptyState, PrimaryButton, card, goBack } from '../components/ada'
 import { ClockIcon, UsersIcon } from '../components/icons'
 import { ghs } from '../lib/demoData'
-import { noticeStore, useGoals, useSupporting } from '../lib/goalStore'
-import { useToast } from '../components/ui'
+import { useGoals, useSupporting } from '../lib/goalStore'
 import { useThemeColor } from '../lib/useThemeColor'
 import { ContributionRow, SupportedCard, upcoming } from './Adawise'
 
@@ -49,19 +48,11 @@ export function ContributionsList() {
 
 export function SupportingList() {
   const supporting = useSupporting()
-  const [toast, toastNode] = useToast()
   return (
     <ListShell title="Goals you support" subtitle={`You're an accountability partner on ${supporting.length} goal${supporting.length === 1 ? '' : 's'}`}>
       <div className="flex flex-col gap-3">
         {supporting.map((sg) => (
-          <SupportedCard
-            key={sg.id}
-            goal={sg}
-            onCheer={() => {
-              noticeStore.push({ kind: 'partner', text: `You cheered on ${sg.person} for ${sg.goalName}` })
-              toast(`Encouragement sent to ${sg.person}`)
-            }}
-          />
+          <SupportedCard key={sg.id} goal={sg} />
         ))}
         {supporting.length === 0 && (
           <div className={card}>
@@ -69,7 +60,6 @@ export function SupportingList() {
           </div>
         )}
       </div>
-      {toastNode}
     </ListShell>
   )
 }

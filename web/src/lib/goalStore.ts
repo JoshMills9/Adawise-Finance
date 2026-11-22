@@ -123,6 +123,8 @@ export type WalletEntry = {
   source?: 'momo' | 'wallet'
   /** Withdrawals: sent to MoMo or moved to Available */
   to?: 'momo' | 'wallet'
+  /** Money that came out of the emergency pocket (to Available, or on to MoMo) */
+  fromPocket?: boolean
 }
 /** Home totals as the API reports them (total includes the wallet) */
 export type WalletSummary = { total: number; locked: number; available: number }
@@ -233,9 +235,11 @@ export const useRequest = (id: string | undefined) => useRequests().find((r) => 
 
 /* ---------- goals you support ---------- */
 
-const supporting = createStore<SupportedGoal[]>('adawise.supporting.v3', [])
+// Filled from GET /partnering (see lib/adawise.ts); the hidden demo accept flow still adds to it
+const supporting = createStore<SupportedGoal[]>('adawise.api.supporting', [])
 
 export const supportStore = {
+  replaceAll: (list: SupportedGoal[]) => supporting.set(list),
   add: (s: SupportedGoal) => supporting.set([s, ...supporting.get().filter((x) => x.id !== s.id)]),
   update: (id: string, fn: (s: SupportedGoal) => SupportedGoal) => supporting.set(supporting.get().map((s) => (s.id === id ? fn(s) : s))),
   reset: supporting.reset,
@@ -318,6 +322,14 @@ const prefsApi = createStore<Prefs | null>('adawise.api.prefs', null)
 export const prefsStore = { get: prefsApi.get, replace: (p: Prefs) => prefsApi.set(p), reset: prefsApi.reset }
 export const usePrefs = () => prefsApi.useValue()
 
+/* ---------- emergency pocket (GET /emergency) ---------- */
+
+/** Pocket state from the API. `buffer` is the user's limit; once balance reaches it, slices stop. */
+export type PocketState = { hasPocket: boolean; balance: number; buffer: number; room: number; defaultSlice: number; sliceChoices: number[] }
+const pocketApi = createStore<PocketState | null>('adawise.api.pocket', null)
+export const pocketStore = { get: pocketApi.get, replace: (p: PocketState) => pocketApi.set(p), reset: pocketApi.reset }
+export const usePocketState = () => pocketApi.useValue()
+
 /* ---------- contacts the user has added (kept on this device, per signed-in user) ---------- */
 
 /** Phone is stored in E.164 (+233…) */
@@ -354,6 +366,8 @@ export function signOutAdawise() {
   badgeStore.reset()
   profileStore.reset()
   prefsStore.reset()
+  pocketStore.reset()
+  supportStore.reset()
 }
 
 /** Clears everything created during a demo (used by ?reset) */

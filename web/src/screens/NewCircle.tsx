@@ -27,7 +27,7 @@ import {
 import { MAX_CIRCLE_MEMBERS, ghs, type Circle, type Frequency } from '../lib/demoData'
 import { FREQUENCIES, addMonths, amountOf, cleanAmount, contribution, firstName, initials, localPhone, longDate, perLabel, toE164 } from '../lib/format'
 import { useContacts } from '../lib/goalStore'
-import { contributeToCircle, createCircle, errorText } from '../lib/adawise'
+import { contributeToCircle, createCircle } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
 import { AddContact } from '../components/contacts'
@@ -62,26 +62,25 @@ export function NewCircle() {
   const [paying, setPaying] = useState(false)
   const [created, setCreated] = useState<Circle | null>(null)
   const [d, setD] = useState<Draft>({ icon: 'group', name: '', target: '', months: 6, frequency: 'weekly', members: [], showAmounts: false, deposit: '' })
-  const [error, setError] = useState<string | null>(null)
   const [paid, setPaid] = useState(false)
   const set = (p: Partial<Draft>) => {
-    setError(null)
     setD((prev) => ({ ...prev, ...p }))
   }
 
   const target = amountOf(d.target)
   const deposit = amountOf(d.deposit)
   const perPeriod = useMemo(() => contribution(target, d.months, d.frequency), [target, d.months, d.frequency])
-  const valid = [d.name.trim().length >= 2, target >= 10, d.members.length >= 1, deposit <= target][step]
+  // A first saving is required: at least something, and no more than the target
+  const valid = [d.name.trim().length >= 2, target >= 10, d.members.length >= 1, deposit > 0 && deposit <= target][step]
 
   const go = (to: number) => {
     setDir(to > step ? 1 : -1)
-    setError(null)
     setStep(to)
+    // Reaching review: suggest one period's saving as the first saving
+    if (to === STEPS.length - 1 && !amountOf(d.deposit)) set({ deposit: String(Math.min(perPeriod, target)) })
   }
   const exit = () => goBack(navigate)
 
-  const [busy, setBusy] = useState(false)
   const contacts = useContacts()
   const isMember = (phone: string) => d.members.some((m) => toE164(m.phone) === toE164(phone))
   const membersFull = d.members.length >= MAX_CIRCLE_MEMBERS - 1
@@ -100,20 +99,6 @@ export function NewCircle() {
       showAmounts: d.showAmounts,
     })
     return saved.current
-  }
-
-  /** No first saving: just create */
-  const create = async () => {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      setCreated(await createOnServer())
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setBusy(false)
-    }
   }
 
   if (created) {
@@ -267,7 +252,7 @@ export function NewCircle() {
 
             {step === 3 && (
               <>
-                <StepTitle title="Review your circle" subtitle="Check the details, then add your first saving if you like." />
+                <StepTitle title="Review your circle" subtitle="Check the details, then make your first saving." />
                 <div className={`${card} mt-5`}>
                   <div className="flex items-center gap-3 border-b border-[#eef0f1] p-4">
                     <span className="grid size-[46px] place-items-center rounded-[14px] bg-ada-soft text-ada">
@@ -286,11 +271,8 @@ export function NewCircle() {
                   <ReviewRow label="Privacy" value={d.showAmounts ? 'Amounts visible' : '% progress only'} last />
                 </div>
 
-                <p className="mt-6 text-[14px] font-semibold text-ada-dark">Your first saving (optional)</p>
+                <p className="mt-6 text-[14px] font-semibold text-ada-dark">Your first saving</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <Chip selected={!deposit} onClick={() => set({ deposit: '' })}>
-                    Later
-                  </Chip>
                   {[...new Set([perPeriod, 50, 100])]
                     .filter((n) => n <= target)
                     .map((n) => (
@@ -308,7 +290,7 @@ export function NewCircle() {
                     value={d.deposit}
                     onChange={(e) => set({ deposit: cleanAmount(e.target.value) })}
                     error={deposit > target}
-                    hint={deposit > target ? "Can't be more than the target" : undefined}
+                    hint={deposit > target ? "Can't be more than the target" : 'Needed to create the circle'}
                   />
                 </div>
               </>
@@ -318,20 +300,14 @@ export function NewCircle() {
       </div>
 
       <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">
-        {error && (
-          <p role="alert" className="mb-3 rounded-[12px] bg-[#fdecec] px-3 py-[10px] text-[13.5px] font-medium leading-snug text-[#b3261e]">
-            {error}
-          </p>
-        )}
         <PrimaryButton
-          disabled={!valid || busy}
+          disabled={!valid}
           onClick={() => {
             if (step < STEPS.length - 1) go(step + 1)
-            else if (deposit > 0) setPaying(true)
-            else void create()
+            else setPaying(true)
           }}
         >
-          {busy ? 'Creating circle…' : step === STEPS.length - 1 ? (deposit > 0 ? `Create circle & pay ${ghs(deposit)}` : 'Create circle') : 'Continue'}
+          {step === STEPS.length - 1 ? (deposit > 0 ? `Create circle & pay ${ghs(deposit)}` : 'Add a first saving') : 'Continue'}
         </PrimaryButton>
       </div>
 

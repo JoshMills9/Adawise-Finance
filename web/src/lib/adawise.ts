@@ -1,9 +1,9 @@
 // Adawise backend ↔ app: maps API payloads into the app's own types (so screens don't change)
 // and wraps the calls each screen makes. Results land in the stores in goalStore.ts.
 import { api, ApiError, auth, firstDetail, fromMoney, list, toMoney, waitForPayment, type ApiUser, type PaymentAttempt } from './api'
-import { ghs, type Activity, type Circle, type Frequency, type Goal, type GoalType, type Notice, type Partner } from './demoData'
+import { ghs, type Activity, type SupportedGoal, type Circle, type Frequency, type Goal, type GoalType, type Notice, type Partner } from './demoData'
 import { firstName, initials, iso, isPhone, toE164 } from './format'
-import { badgeStore, circleInviteStore, circleStore, contactStore, goalStore, noticeStore, prefsStore, profileStore, saveMeStore, walletStore, type WalletEntry } from './goalStore'
+import { badgeStore, circleInviteStore, circleStore, contactStore, goalStore, noticeStore, pocketStore, prefsStore, profileStore, saveMeStore, supportStore, walletStore, type WalletEntry } from './goalStore'
 
 /* ---------- API shapes (only the fields the app reads) ---------- */
 
@@ -46,6 +46,8 @@ export type ApiGoal = {
   can_save_me?: boolean
   /** False for interest-free goals (milestones still count, no interest is paid) */
   earns_interest?: boolean
+  /** Percent of each future contribution moved into the emergency pocket: 0, 5, 10, 15 or 20 */
+  safety_slice_percent?: number
   lock_state?: { locked: boolean; amount_to_go: string | null; unlocks_on: string | null; message: string } | null
   schedule?: ApiSchedule | null
   partners?: unknown[]
@@ -63,6 +65,10 @@ type ApiRecordKind =
   | 'milestone_interest'
   | 'loan_proceeds'
   | 'loan_repayment'
+  /** Goal → emergency pocket after a contribution (goal activity and /emergency/transactions only) */
+  | 'safety_slice'
+  /** Emergency pocket → wallet */
+  | 'emergency_withdrawal'
 export type ApiRecord = {
   id: string
   kind: ApiRecordKind
@@ -134,6 +140,7 @@ export function toGoal(g: ApiGoal, prev?: Goal): Goal {
     percent: g.percent_of_target !== undefined ? fromMoney(g.percent_of_target) : undefined,
     lock: g.lock_state ? { locked: g.lock_state.locked, message: g.lock_state.message } : undefined,
     earnsInterest: g.earns_interest ?? prev?.earnsInterest ?? true,
+    slicePercent: g.safety_slice_percent ?? prev?.slicePercent,
     // Not in GoalRead: kept from the last /activity fetch and the local loan demo
     activity: prev?.activity,
     credit: prev?.credit,
@@ -156,6 +163,7 @@ export const toGoalActivity = (records: ApiRecord[]): Activity[] =>
     const kind = GOAL_KIND[r.kind]
     // An interest-free goal's milestone can come back as a 0.00 interest record: nothing to show
     if (kind === 'interest' && fromMoney(r.amount) === 0) return []
+    if (r.kind === 'safety_slice') return [{ id: r.id, kind: 'withdrawal' as const, amount: fromMoney(r.amount), date: day(r.created_at), note: 'Safety slice to emergency pocket' }]
     return kind ? [{ id: r.id, kind, amount: fromMoney(r.amount), date: day(r.created_at) }] : []
   })
 
@@ -190,9 +198,13 @@ export function toWalletFeed(records: ApiRecord[]): WalletEntry[] {
       }
       case 'withdrawal': {
         const release = pair('release')
-        out.push({ id: r.id, kind: 'withdrawal', amount, date, goalId: (r.goal_id ?? release?.goal_id) || undefined, to: 'momo' })
+        out.push({ id: r.id, kind: 'withdrawal', amount, date, goalId: (r.goal_id ?? release?.goal_id) || undefined, to: 'momo', fromPocket: !release && !!pair('emergency_withdrawal') })
         break
       }
+      case 'emergency_withdrawal':
+        // Paired with a MoMo withdrawal → shown there; on its own the money moved to Available
+        if (!pair('withdrawal')) out.push({ id: r.id, kind: 'deposit', amount, date, source: 'wallet', fromPocket: true })
+        break
       case 'save_me_received':
         out.push({ id: r.id, kind: 'rescue', amount, date, goalId: r.goal_id ?? undefined })
         break
@@ -207,6 +219,7 @@ export function toWalletFeed(records: ApiRecord[]): WalletEntry[] {
         out.push({ id: r.id, kind: 'repayment', amount, date, goalId: r.goal_id ?? undefined })
         break
       // withdrawal_failed: the money is back in the wallet; the balance already shows it
+      // safety_slice: goal → pocket, shown in the goal's activity and the pocket sheet
     }
   }
   return out
@@ -269,7 +282,7 @@ export async function refreshWallet() {
 
 /** Everything the Adawise home and tabs show. One failing area doesn't stop the others. */
 export async function refreshAdawise() {
-  const results = await Promise.allSettled([refreshGoals(), refreshWallet(), refreshCircles(), refreshCircleInvites(), refreshNotices(), refreshSaveMe(), refreshBadges(), refreshProfile(), refreshPrefs()])
+  const results = await Promise.allSettled([refreshGoals(), refreshWallet(), refreshCircles(), refreshCircleInvites(), refreshNotices(), refreshSaveMe(), refreshBadges(), refreshProfile(), refreshPrefs(), refreshPocket(), refreshSupporting()])
   const failed = results.find((r) => r.status === 'rejected')
   if (failed) throw failed.reason
 }
@@ -385,6 +398,125 @@ export async function makeGoalInterestFree(goalId: string) {
   const g = await api.patch<ApiGoal>(`/goals/${goalId}/`, { earns_interest: false })
   const prev = goalStore.all().find((x) => x.id === goalId)
   goalStore.upsert(toGoal(g, prev))
+}
+
+/* ---------- goals you support (you're their accountability partner) ---------- */
+
+// The spec gives no response schema for /partnering, only that it holds the goal name, owner first
+// name, progress, lock state and role (no amounts). Field names follow PartnerInviteResponse, with
+// fallbacks in case the rows are shaped differently.
+type ApiPartnered = {
+  id?: string
+  goal_id?: string
+  goal_name?: string
+  name?: string
+  goal_icon?: string
+  icon?: string
+  goal_type?: ApiGoalType
+  type?: ApiGoalType
+  goal?: { id?: string; name?: string; icon?: string; type?: ApiGoalType }
+  owner_first_name?: string
+  owner_name?: string
+  owner_initials?: string
+  owner?: { first_name?: string; name?: string; initials?: string }
+  percent_of_target?: string | number
+  progress?: string | number
+  lock_state?: { locked?: boolean; message?: string } | null
+  locked?: boolean
+  role?: string
+}
+
+export function toSupported(r: ApiPartnered): SupportedGoal | null {
+  const id = r.goal_id ?? r.goal?.id ?? r.id
+  const goalName = r.goal_name ?? r.goal?.name ?? r.name
+  if (!id || !goalName) return null
+  const owner = r.owner_first_name ?? r.owner?.first_name ?? firstName(r.owner_name ?? r.owner?.name ?? 'Saver')
+  const type = r.goal_type ?? r.goal?.type ?? r.type
+  const locked = r.lock_state?.locked ?? r.locked
+  return {
+    id,
+    person: owner,
+    initials: r.owner_initials ?? r.owner?.initials ?? initials(owner),
+    goalName,
+    icon: r.goal_icon ?? r.goal?.icon ?? r.icon ?? 'target',
+    type: (type && TYPE_IN[type]) || 'flexible',
+    percent: fromMoney(r.percent_of_target ?? r.progress),
+    lock: locked === undefined ? undefined : { locked, message: r.lock_state?.message },
+    role: r.role === 'saver' ? 'saver' : 'supporter',
+    streak: r.lock_state?.message ?? '',
+  }
+}
+
+export async function refreshSupporting() {
+  const rows = await list<ApiPartnered>('/partnering/')
+  supportStore.replaceAll(rows.flatMap((r) => toSupported(r) ?? []))
+}
+
+/* ---------- emergency pocket ---------- */
+
+type ApiPocket = { has_pocket: boolean; balance: string; buffer: string; room: string; default_slice_percent: number; slice_percent_choices: number[] }
+
+const toPocket = (p: ApiPocket) => ({
+  hasPocket: p.has_pocket,
+  balance: fromMoney(p.balance),
+  buffer: fromMoney(p.buffer),
+  room: fromMoney(p.room),
+  defaultSlice: p.default_slice_percent,
+  sliceChoices: p.slice_percent_choices,
+})
+
+/** Pocket balance and limit. Never creates a pocket on the server. */
+export async function refreshPocket() {
+  pocketStore.replace(toPocket(await api.get<ApiPocket>('/emergency/')))
+}
+
+/** The pocket limit (the API calls it the buffer). Lowering it below the balance takes nothing out. */
+export async function setPocketBuffer(amount: number) {
+  pocketStore.replace(toPocket(await api.patch<ApiPocket>('/emergency/', { buffer: toMoney(amount) })))
+}
+
+/** A goal's safety slice for future contributions; optimistic, rolled back if refused */
+export async function setGoalSlice(goalId: string, pct: number) {
+  const before = goalStore.all().find((g) => g.id === goalId)
+  goalStore.update(goalId, (g) => ({ ...g, slicePercent: pct }))
+  try {
+    const g = await api.patch<ApiGoal>(`/goals/${goalId}/`, { safety_slice_percent: pct })
+    goalStore.upsert(toGoal(g, goalStore.all().find((x) => x.id === goalId)))
+  } catch (e) {
+    if (before) goalStore.upsert(before)
+    throw e
+  }
+}
+
+export type PocketMove = { id: string; kind: 'slice' | 'withdrawal'; amount: number; date: string; goalId?: string }
+
+/** Safety slices in and withdrawals out, newest first */
+export async function pocketActivity(): Promise<PocketMove[]> {
+  const rows = await list<ApiRecord>('/emergency/transactions/', { page_size: 20 }, 1)
+  return rows.flatMap((r) =>
+    r.kind === 'safety_slice' || r.kind === 'emergency_withdrawal'
+      ? [{ id: r.id, kind: r.kind === 'safety_slice' ? ('slice' as const) : ('withdrawal' as const), amount: fromMoney(r.amount), date: day(r.created_at), goalId: r.goal_id ?? undefined }]
+      : [],
+  )
+}
+
+// Set once the pocket → wallet step went through but the MoMo step didn't, so a retry doesn't move it twice
+let inWallet: number | null = null
+
+/** Pocket → wallet (instant), then wallet → MoMo */
+export async function withdrawFromPocket(amount: number) {
+  if (inWallet !== amount) {
+    await api.post('/emergency/withdraw/', { amount: toMoney(amount) }, { idempotent: true })
+    inWallet = amount
+  }
+  try {
+    await withdrawFromWallet(amount)
+  } catch (e) {
+    await Promise.all([refreshWallet(), refreshPocket()]).catch(() => undefined)
+    throw new ApiError(`Your ${ghs(amount)} left the pocket and is in your Adawise wallet, but sending it to MoMo didn't work. Try again to finish.`, 422, 'pocket_momo_failed')
+  }
+  inWallet = null
+  await refreshPocket()
 }
 
 /* ---------- WiseCircles ---------- */
@@ -649,7 +781,8 @@ export async function withdrawFromGoal(goalId: string, amount: number) {
 export async function contributeToGoal(goalId: string, amount: number) {
   const res = await api.post<PaymentAttempt | unknown>(`/goals/${goalId}/contributions/`, { amount: toMoney(amount), source: 'momo' }, { idempotent: true })
   if (isAttempt(res)) await waitForPayment(res)
-  await Promise.all([refreshGoal(goalId), refreshWallet()])
+  // The server may have moved a safety slice from the goal into the pocket
+  await Promise.all([refreshGoal(goalId), refreshWallet(), refreshPocket().catch(() => undefined)])
 }
 
 /* ---------- goals ---------- */
@@ -662,6 +795,8 @@ export type NewGoalInput = {
   endDate?: string
   /** Leave out to follow the profile's interest-free preference */
   earnsInterest?: boolean
+  /** Safety slice percent; leave out for the server default */
+  slicePercent?: number
   plan: { frequency: Frequency; months: number; amount: number; autoSave: boolean; reminders: boolean; startDate: string }
 }
 
@@ -673,6 +808,7 @@ export async function createGoal(input: NewGoalInput): Promise<Goal> {
     target: toMoney(input.target),
     end_date: input.endDate ?? null,
     ...(input.earnsInterest !== undefined && { earns_interest: input.earnsInterest }),
+    ...(input.slicePercent !== undefined && { safety_slice_percent: input.slicePercent }),
     schedule: {
       amount_per_period: toMoney(input.plan.amount),
       frequency: input.plan.frequency,
@@ -707,6 +843,9 @@ export async function updateGoalSettings(goalId: string, patch: { autoSave?: boo
 
 function friendlyBase(e: ApiError) {
   if (e.code === 'invite_limit' || e.status === 429) return "You've reached today's invite limit, or invited this person a moment ago. Wait a little or try again tomorrow."
+  if (e.code === 'insufficient_emergency_balance') return "Your emergency pocket doesn't have that much. Pull to refresh and try a smaller amount."
+  if (e.code === 'invalid_buffer') return 'Pick a pocket limit between GHS 10 and GHS 10,000.'
+  if (e.code === 'invalid_safety_slice_percent') return "That safety slice isn't available. Pick one of the options shown."
   if (e.code === 'interest_cannot_be_reenabled') return "Interest can't be turned back on for this goal."
   if (e.code === 'partner_opted_out') return 'One of the people you invited has opted out of SMS invites from Adawise. Remove them or use a different number.'
   if (e.status === 401) return 'Your session has ended. Please sign in again.'

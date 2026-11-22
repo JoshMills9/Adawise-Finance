@@ -2,7 +2,6 @@
 // Only what changed is sent. A new number gets a fresh SMS link, so the old link stops working.
 import { useEffect, useState } from 'react'
 import { Field, HeartIcon, Option, PrimaryButton, Sheet } from './ada'
-import { UsersIcon } from './icons'
 import { isPhone, toE164 } from '../lib/format'
 import { errorText, type InvitePatch } from '../lib/adawise'
 import { toField } from './contacts'
@@ -86,10 +85,10 @@ export function EditInviteSheet({
           onChange={(e) => setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 12))}
         />
       </div>
-      {initialRole && (
+      {/* "Save with me" is gone (it never gave them a goal); an older invite can be switched to a supporter */}
+      {initialRole === 'saver' && (
         <div className="mt-4 flex flex-col gap-3">
-          <Option selected={role === 'saver'} onClick={() => setRole('saver')} icon={UsersIcon} title="Save with me" desc="They save towards their own goal alongside you in a WiseCircle." />
-          <Option selected={role === 'supporter'} onClick={() => setRole('supporter')} icon={HeartIcon} title="Cheer me on" desc="They follow your progress, encourage you and can help through Save Me." />
+          <Option selected={role === 'supporter'} onClick={() => setRole('supporter')} icon={HeartIcon} title="Make them a supporter" desc="They follow your progress, encourage you and can help through Save Me. To save together, start a WiseCircle." />
         </div>
       )}
       <div className="mt-5">

@@ -1,24 +1,23 @@
-// Emergency protection (demo): a safety slice of each contribution fills one emergency pocket per user,
+// Emergency protection: a safety slice of each contribution fills one emergency pocket per user,
 // and each goal allows one emergency withdrawal after a 24-hour cooling-off.
 //
-// How the demo maps onto today's API (no pocket endpoints exist yet):
-// - The pocket is real money held in the Adawise wallet, ring-fenced here on the device.
-//   A sliced contribution is one MoMo payment into the wallet, then an instant allocation of the
-//   goal's share; the slice stays in the wallet as pocket money.
-// - Pocket withdrawals are real wallet withdrawals.
-// - The goal part of an emergency withdrawal can't move yet: the server enforces lock rules.
-//   The flow runs end to end and says so at the end.
-import { api, auth, toMoney } from './api'
-import { contributeToGoal, depositToWallet, refreshGoal, refreshWallet, withdrawFromWallet } from './adawise'
-import type { Frequency } from './demoData'
-import { createStore, useWallet } from './goalStore'
+// - The pocket lives on the server (GET/PATCH /emergency, POST /emergency/withdraw). The server
+//   moves each goal's safety slice (goal.safety_slice_percent) into it after every contribution.
+// - The goal part of an emergency withdrawal has no endpoint yet (the server enforces lock rules),
+//   so declarations and the cooling-off are kept on this device and the goal's money doesn't move.
+import { auth } from './api'
+import type { Frequency, Goal } from './demoData'
+import { createStore, usePocketState } from './goalStore'
 
 export const EMERGENCY = {
-  /** Pocket limit until the user picks their own; after it, 100% goes to goals */
+  /** Until GET /emergency loads */
   defaultCap: 500,
   capOptions: [500, 1000, 1500, 2000] as const,
+  /** Product minimum for the picker (the API allows GHS 10 to 10,000) */
   minCap: 500,
-  slices: [5, 10, 20] as const,
+  maxCap: 10_000,
+  /** Until GET /emergency loads */
+  slices: [5, 10, 15, 20],
   defaultSlice: 10,
   coolingHours: 24,
 }
@@ -37,18 +36,17 @@ export type Emergency = {
 }
 
 type State = {
-  /** Pocket money (a ring-fenced part of the wallet balance) */
-  pocket: number
-  /** The user's own pocket limit (absent = the default) */
-  cap?: number
-  /** Safety slice per goal, in percent (absent or 0 = off) */
-  slices: Record<string, number>
   /** One emergency per goal, ever (cancelled ones don't count) */
   emergencies: Record<string, Emergency>
 }
-const EMPTY: State = { pocket: 0, slices: {}, emergencies: {} }
+const EMPTY: State = { emergencies: {} }
 
-const store = createStore<Record<string, State>>('adawise.emergency', {})
+const store = createStore<Record<string, State>>('adawise.emergency', {}, (raw) => {
+  // Older demo data also held the pocket, limit and slices on the device; only emergencies are kept now
+  const out: Record<string, State> = {}
+  for (const [k, v] of Object.entries((raw ?? {}) as Record<string, Partial<State>>)) out[k] = { emergencies: v?.emergencies ?? {} }
+  return out
+})
 const owner = () => auth.user()?.user_id ?? 'guest'
 const mine = () => store.get()[owner()] ?? EMPTY
 const save = (patch: Partial<State>) => store.set({ ...store.get(), [owner()]: { ...mine(), ...patch } })
@@ -56,63 +54,32 @@ const save = (patch: Partial<State>) => store.set({ ...store.get(), [owner()]: {
 /* ---------- reads ---------- */
 
 export const useEmergencyState = () => store.useValue()[owner()] ?? EMPTY
-// A limit saved before the minimum went up is lifted to it
-export const capOf = (s: State) => Math.max(EMERGENCY.minCap, s.cap ?? EMERGENCY.defaultCap)
 
-/** The pocket can never be more than the wallet actually holds */
+/** The pocket as the server reports it; `cap` is the user's limit (the API's buffer) */
 export function usePocket() {
-  const s = useEmergencyState()
-  const wallet = useWallet()
-  const balance = Math.min(s.pocket, wallet.balance)
-  const cap = capOf(s)
-  return { balance, cap, full: balance >= cap, room: Math.max(0, cap - balance) }
+  const p = usePocketState()
+  const balance = p?.balance ?? 0
+  const cap = p?.buffer || EMERGENCY.defaultCap
+  const room = p ? p.room : Math.max(0, cap - balance)
+  return { balance, cap, room, full: room <= 0, defaultSlice: p?.defaultSlice ?? EMERGENCY.defaultSlice }
 }
 
-export const sliceOf = (s: State, goalId: string) => s.slices[goalId] ?? 0
+/** Slice percents a goal can pick (without 0, which is the switch being off) */
+export function useSliceChoices() {
+  const p = usePocketState()
+  const choices = p?.sliceChoices.filter((n) => n > 0)
+  return choices?.length ? choices : EMERGENCY.slices
+}
 
-/** How much of a contribution goes to the pocket (none once it's full) */
-export function splitContribution(goalId: string, amount: number) {
-  const s = mine()
-  const pct = sliceOf(s, goalId)
-  const pocket = Math.max(0, Math.min(Math.round(amount * pct) / 100, capOf(s) - s.pocket))
-  const toPocket = Math.round(pocket * 100) / 100
+export const sliceOf = (goal: Goal) => goal.slicePercent ?? 0
+
+/** How much of a contribution the server will send to the pocket (none once it's full) */
+export function splitContribution(pct: number, amount: number, room: number) {
+  const toPocket = Math.round(Math.max(0, Math.min((amount * pct) / 100, room)) * 100) / 100
   return { toPocket, toGoal: Math.round((amount - toPocket) * 100) / 100 }
 }
 
-/* ---------- writes ---------- */
-
-export const setSlice = (goalId: string, pct: number) => save({ slices: { ...mine().slices, [goalId]: pct } })
-/** The user's pocket limit. Lowering it below the balance takes nothing out; the pocket just stops growing. */
-export const setPocketCap = (cap: number) => save({ cap: Math.max(EMERGENCY.minCap, Math.round(cap)) })
-
-/** One MoMo payment; the safety slice (if any) stays in the wallet as pocket money */
-export async function contributeWithSlice(goalId: string, amount: number) {
-  // A retry after the MoMo part already went through only redoes the allocation (never charges twice)
-  const pending = unallocated?.goalId === goalId && unallocated.amount === amount ? unallocated : null
-  const { toPocket, toGoal } = pending ?? splitContribution(goalId, amount)
-  if (!pending && toPocket <= 0) return contributeToGoal(goalId, amount)
-  if (!pending) {
-    await depositToWallet(amount)
-    save({ pocket: mine().pocket + toPocket })
-    unallocated = { goalId, amount, toPocket, toGoal }
-  }
-  try {
-    await api.post('/wallet/allocations/', { goal_id: goalId, amount: toMoney(toGoal) }, { idempotent: true })
-  } catch (e) {
-    await refreshWallet().catch(() => undefined)
-    throw new Error(`Your ${toMoney(amount)} reached your Adawise wallet, but moving it to the goal didn't work. Try again to finish (you won't be charged again).`, { cause: e })
-  }
-  unallocated = null
-  await Promise.all([refreshGoal(goalId), refreshWallet()])
-  return { toPocket, toGoal }
-}
-let unallocated: { goalId: string; amount: number; toPocket: number; toGoal: number } | null = null
-
-/** Pocket → MoMo (a real wallet withdrawal) */
-export async function withdrawFromPocket(amount: number) {
-  await withdrawFromWallet(amount)
-  save({ pocket: Math.max(0, mine().pocket - amount) })
-}
+/* ---------- writes (emergency declarations, on this device) ---------- */
 
 export function declareEmergency(e: Omit<Emergency, 'declaredAt' | 'readyAt' | 'status'>) {
   const now = Date.now()

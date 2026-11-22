@@ -1,5 +1,6 @@
 // Adding people by name and MoMo number. Everyone added is saved to the user's contacts
 // (lib/goalStore.ts) so they can be picked again next time.
+import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { Field } from './ada'
 import { auth } from '../lib/api'
@@ -133,5 +134,16 @@ export function AddContact({
         </button>
       </div>
     </div>
+  )
+}
+
+/** Goal partners only cheer you on; saving side by side is a WiseCircle, where everyone gets their own goal */
+export function SaveTogetherLink() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate('/adawise/new-circle')} className="mt-3 w-full rounded-[14px] bg-ada-soft px-4 py-3 text-left active:brightness-95">
+      <span className="block text-[14px] font-semibold text-ada-dark">Want to save together?</span>
+      <span className="block text-[12.5px] leading-snug text-ada-dark/80">Start a WiseCircle instead. Everyone saves towards their own goal, side by side.</span>
+    </button>
   )
 }

@@ -52,12 +52,12 @@ import { addMonths, amountOf, cleanAmount, firstName, initials, iso, localPhone,
 import { PartnerGuideLink, PartnerGuideSheet } from '../components/partnerGuide'
 import { Celebration, CelebrationButton } from '../components/celebration'
 import { goalStore, useContacts, useGoal, useSaveMe, walletStore } from '../lib/goalStore'
-import { EMERGENCY, contributeWithSlice, setSlice, sliceOf, splitContribution, useEmergencyState, usePocket } from '../lib/emergency'
+import { EMERGENCY, sliceOf, splitContribution, useEmergencyState, usePocket, useSliceChoices } from '../lib/emergency'
 import { PocketSheet } from '../components/pocket'
-import { AddContact } from '../components/contacts'
+import { AddContact, SaveTogetherLink } from '../components/contacts'
 import { EditInviteSheet } from '../components/editInvite'
 import { ApiError } from '../lib/api'
-import { removePartner, resendPartnerInvite, editPartnerInvite, withdrawAllAndClose, askPartners, cancelSaveMe, type SaveMeStatus, contributeToGoal, errorText, invitePartner, refreshGoal, refreshSaveMe, saveMeRequest, updateGoalSettings, withdrawFromGoal, makeGoalInterestFree } from '../lib/adawise'
+import { removePartner, resendPartnerInvite, editPartnerInvite, withdrawAllAndClose, askPartners, cancelSaveMe, type SaveMeStatus, contributeToGoal, errorText, invitePartner, refreshGoal, refreshSaveMe, saveMeRequest, updateGoalSettings, withdrawFromGoal, makeGoalInterestFree, setGoalSlice } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
 import { CheckMark, Glyph } from '../components/goalIcons'
 
@@ -258,7 +258,7 @@ export function GoalDetail() {
             </>
           )}
 
-          {SHOW_EMERGENCY && <EmergencySection goal={goal} locked={!rule.allowed} />}
+          {SHOW_EMERGENCY && <EmergencySection goal={goal} locked={!rule.allowed} toast={toast} />}
 
           {/* Milestones */}
           <SectionTitle title="Milestones" />
@@ -284,7 +284,7 @@ export function GoalDetail() {
                   <Avatar initials={p.initials} size={38} />
                   <div className="min-w-0 flex-1">
                     <p className="text-[15px] font-semibold text-ink">{p.name}</p>
-                    <p className="text-[12.5px] text-muted">{p.role === 'saver' ? 'Saving with you · WiseCircle' : 'Supporter · can help through Save Me'}</p>
+                    <p className="text-[12.5px] text-muted">Supporter · can help through Save Me</p>
                     {p.id && !pending && (
                       <div className="mt-[6px] flex items-center gap-4 text-[13px] font-semibold">
                         <button type="button" onClick={() => setRemoving(p)} className="text-muted active:text-[#c23a3a]">
@@ -348,7 +348,7 @@ export function GoalDetail() {
         title="Add money"
         to={goal.name}
         suggestions={[...new Set([suggested, 50, 100, 200])]}
-        run={(amt) => (SHOW_EMERGENCY ? contributeWithSlice(goal.id, amt) : contributeToGoal(goal.id, amt))}
+        run={(amt) => contributeToGoal(goal.id, amt)}
         onClose={() => setSheet(null)}
         onDone={(amt) => {
           setSheet(null)
@@ -781,15 +781,17 @@ function Action({ icon: I, label, onClick, badge, muted, divider, disabled }: { 
 }
 
 /** Safety slice for this goal, the shared emergency pocket, and any emergency in progress */
-function EmergencySection({ goal, locked }: { goal: Goal; locked: boolean }) {
+function EmergencySection({ goal, locked, toast }: { goal: Goal; locked: boolean; toast: (msg: string) => void }) {
   const navigate = useNavigate()
   const state = useEmergencyState()
   const pocket = usePocket()
-  const pct = sliceOf(state, goal.id)
+  const choices = useSliceChoices()
+  const pct = sliceOf(goal)
   const em = state.emergencies[goal.id]
   const active = em && em.status !== 'cancelled' ? em : undefined
   const per = goal.plan ? perLabel(goal.plan.frequency) : undefined
-  const example = goal.plan ? splitContribution(goal.id, goal.plan.amount) : undefined
+  const example = goal.plan ? splitContribution(pct, goal.plan.amount, pocket.room) : undefined
+  const setSlice = (n: number) => setGoalSlice(goal.id, n).catch((e) => toast(errorText(e)))
   const canContribute = goal.can?.contribute ?? !goal.completed
   const [pocketOpen, setPocketOpen] = useState(false)
 
@@ -826,7 +828,7 @@ function EmergencySection({ goal, locked }: { goal: Goal; locked: boolean }) {
           title={`Safety slice${pct ? ` · ${pct}%` : ''}`}
           desc={
             !pct
-              ? `Put ${EMERGENCY.defaultSlice}% of each payment into your emergency pocket`
+              ? `Put ${pocket.defaultSlice || EMERGENCY.defaultSlice}% of each payment into your emergency pocket`
               : pocket.full
                 ? `Your pocket is at your ${ghs(pocket.cap, 0)} limit, so 100% of each payment goes to ${goal.name}`
                 : example && per
@@ -834,13 +836,13 @@ function EmergencySection({ goal, locked }: { goal: Goal; locked: boolean }) {
                   : `${pct}% of each payment goes to your pocket`
           }
           on={pct > 0}
-          onChange={(v) => setSlice(goal.id, v ? EMERGENCY.defaultSlice : 0)}
+          onChange={(v) => setSlice(v ? pocket.defaultSlice || EMERGENCY.defaultSlice : 0)}
           disabled={!canContribute}
         />
         {pct > 0 && canContribute && (
           <div className="flex gap-2 px-4 py-3">
-            {EMERGENCY.slices.map((n) => (
-              <Chip key={n} selected={pct === n} onClick={() => setSlice(goal.id, n)}>
+            {choices.map((n) => (
+              <Chip key={n} selected={pct === n} onClick={() => setSlice(n)}>
                 {n}%
               </Chip>
             ))}
@@ -960,7 +962,6 @@ function ArrowUpIcon({ size = 22 }: { size?: number }) {
 function AddPartnerSheet({ open, goal, onClose, onToast }: { open: boolean; goal: Goal; onClose: () => void; onToast: (m: string) => void }) {
   // The chosen contact's phone number
   const [who, setWho] = useState<string>('')
-  const [role, setRole] = useState<'saver' | 'supporter' | null>(null)
   const contacts = useContacts()
   const taken = new Set((goal.partners ?? []).map((p) => p.name))
   const options = contacts.filter((c) => !taken.has(firstName(c.name)))
@@ -969,17 +970,16 @@ function AddPartnerSheet({ open, goal, onClose, onToast }: { open: boolean; goal
     onClose()
     setTimeout(() => {
       setWho('')
-      setRole(null)
     }, 300)
   }
   const [busy, setBusy] = useState(false)
   const [guide, setGuide] = useState(false)
   const send = async () => {
-    if (!person || !role) return
+    if (!person) return
     const name = firstName(person.name)
     setBusy(true)
     try {
-      await invitePartner(goal.id, person, role)
+      await invitePartner(goal.id, person, 'supporter')
     } catch (e) {
       onToast(errorText(e))
       setBusy(false)
@@ -1015,17 +1015,10 @@ function AddPartnerSheet({ open, goal, onClose, onToast }: { open: boolean; goal
         </div>
       )}
       <AddContact key={open && options.length === 0 ? 'first' : 'more'} defaultOpen={options.length === 0} action="Choose" fromPhone onAdd={(c) => setWho(c.phone)} />
-      {person && (
-        <>
-          <p className="mt-5 text-[14px] font-semibold text-ada-dark">How will {firstName(person.name)} take part?</p>
-          <div className="mt-2 flex flex-col gap-3">
-            <Option selected={role === 'saver'} onClick={() => setRole('saver')} icon={UsersIcon} title="Save with me" desc="They save towards their own goal alongside you in a WiseCircle." />
-            <Option selected={role === 'supporter'} onClick={() => setRole('supporter')} icon={HeartIcon} title="Cheer me on" desc="They follow your progress, encourage you and can help through Save Me." />
-          </div>
-        </>
-      )}
+      {person && <p className="mt-4 text-[13px] leading-snug text-muted">{firstName(person.name)} will follow your progress, cheer you on and can help through Save Me.</p>}
+      <SaveTogetherLink />
       <div className="mt-5">
-        <PrimaryButton disabled={!person || !role || busy} onClick={() => void send()}>
+        <PrimaryButton disabled={!person || busy} onClick={() => void send()}>
           {busy ? 'Sending invite…' : `Send invite${person ? ` to ${firstName(person.name)}` : ''}`}
         </PrimaryButton>
       </div>

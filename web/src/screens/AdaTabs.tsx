@@ -4,12 +4,12 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { ADA_DARK, Chip, DEMO_NAME, DEMO_WALLET, EmptyState, ToggleRow, card } from '../components/ada'
 import { useToast } from '../components/ui'
 import { ChevronRight, FlagIcon, HomeIcon, PlusIcon, ProfileIcon, SearchIcon, UsersIcon } from '../components/icons'
-import { GOAL_TYPE_LABEL, SHOW_PARTNER_SIDE, SHOW_SAVE_ME_LOAN, creditLeft, circleProgress, ghs, totals, type Frequency, type GoalType } from '../lib/demoData'
+import { GOAL_TYPE_LABEL, SHOW_PARTNER_SIDE, SHOW_SAVE_ME_LOAN, SHOW_SUPPORTING, creditLeft, circleProgress, ghs, totals, type Frequency, type GoalType } from '../lib/demoData'
 import { signOutAdawise, useBadges, useCircles, useGoals, usePrefs, useProfile, useRequests, useSaveMe, useSupporting, useUnreadCount } from '../lib/goalStore'
 import { auth } from '../lib/api'
 import { errorText, refreshAdawise, setInterestFree } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
-import { CircleCard, GoalCard } from './Adawise'
+import { CircleCard, GoalCard, SupportedCard } from './Adawise'
 
 type Icon = ComponentType<{ size?: number }>
 
@@ -140,18 +140,24 @@ const matches = (name: string, q: string) => name.toLowerCase().includes(q.trim(
 
 /* ---------- Goals tab ---------- */
 
-type GoalFilter = 'all' | GoalType | 'shared'
+type GoalFilter = 'all' | GoalType | 'supporting'
 
 export function GoalsTab() {
   const navigate = useNavigate()
   const goals = useGoals()
+  const allSupporting = useSupporting()
+  const supportingOn = SHOW_SUPPORTING && allSupporting.length > 0
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<GoalFilter>('all')
   const create = () => navigate('/adawise/new-goal')
+  // Other people's goals: their own section and filter, never counted in "All" or your totals
+  const supporting = supportingOn ? allSupporting.filter((s) => matches(s.goalName, q) || matches(s.person, q)) : []
+  const showMine = filter !== 'supporting'
+  const showSupporting = (filter === 'all' || filter === 'supporting') && supporting.length > 0
 
-  const count = (f: GoalFilter) => goals.filter((g) => (f === 'all' ? true : f === 'shared' ? !!g.partners?.length : g.type === f)).length
+  const count = (f: GoalFilter) => goals.filter((g) => f === 'all' || g.type === f).length
   const shown = goals.filter(
-    (g) => matches(g.name, q) && (filter === 'all' || (filter === 'shared' ? !!g.partners?.length : g.type === filter)),
+    (g) => matches(g.name, q) && (filter === 'all' || g.type === filter),
   )
   const { total } = totals(goals)
 
@@ -168,14 +174,28 @@ export function GoalsTab() {
           { id: 'flexible', label: `${GOAL_TYPE_LABEL.flexible} (${count('flexible')})` },
           { id: 'goal-locked', label: `${GOAL_TYPE_LABEL['goal-locked']} (${count('goal-locked')})` },
           { id: 'time-locked', label: `${GOAL_TYPE_LABEL['time-locked']} (${count('time-locked')})` },
-          { id: 'shared', label: `With partners (${count('shared')})` },
+          ...(supportingOn ? [{ id: 'supporting' as const, label: `Supporting (${allSupporting.length})` }] : []),
         ]}
       />
       <div className="flex flex-col gap-3 px-4">
-        {shown.map((g) => (
+        {showMine && showSupporting && shown.length > 0 && <GroupTitle>Your goals</GroupTitle>}
+        {showMine && shown.map((g) => (
           <GoalCard key={g.id} goal={g} money={(n) => ghs(n)} onClick={() => navigate(`/adawise/goal/${g.id}`)} />
         ))}
-        {shown.length === 0 && (
+        {showSupporting && (
+          <>
+            {filter === 'all' && <GroupTitle>Goals you support</GroupTitle>}
+            {supporting.map((s) => (
+              <SupportedCard key={s.id} goal={s} />
+            ))}
+          </>
+        )}
+        {filter === 'supporting' && supporting.length === 0 && (
+          <div className={card}>
+            <EmptyState icon={<SearchIcon size={28} />} title="No matches" text={`No goals you support match "${q.trim()}".`} />
+          </div>
+        )}
+        {showMine && shown.length === 0 && !(filter === 'all' && showSupporting && goals.length > 0) && (
           <div className={card}>
             {goals.length === 0 ? (
               <EmptyState
@@ -194,6 +214,10 @@ export function GoalsTab() {
       </div>
     </TabScreen>
   )
+}
+
+function GroupTitle({ children }: { children: ReactNode }) {
+  return <h2 className="mt-2 text-[13px] font-semibold uppercase tracking-wide text-muted first:mt-0">{children}</h2>
 }
 
 /* ---------- Circles tab ---------- */

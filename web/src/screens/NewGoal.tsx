@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { PartnerGuideLink, PartnerGuideSheet } from '../components/partnerGuide'
 import { AnimatePresence, motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
-import { ClockIcon, DropletIcon, LockIcon, UsersIcon } from '../components/icons'
+import { ClockIcon, DropletIcon, LockIcon } from '../components/icons'
 import { GOAL_TYPE_LABEL, MAX_PARTNERS, SHOW_EMERGENCY, ghs, type Frequency, type Goal, type GoalType } from '../lib/demoData'
-import { EMERGENCY, capOf, contributeWithSlice, setPocketCap, setSlice, sliceTradeOff, usePocket, useEmergencyState } from '../lib/emergency'
+import { EMERGENCY, sliceTradeOff, usePocket, useSliceChoices } from '../lib/emergency'
 import { PocketCapPicker } from '../components/pocket'
 import { useToast } from '../components/ui'
-import { createGoal, invitePartner } from '../lib/adawise'
+import { contributeToGoal, createGoal, errorText, invitePartner, setPocketBuffer } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
-import { AddContact } from '../components/contacts'
+import { AddContact, SaveTogetherLink } from '../components/contacts'
 import { prefsStore, useContacts, usePrefs } from '../lib/goalStore'
 import {
   ADA_DARK,
@@ -18,7 +18,6 @@ import {
   Chip,
   EditLink,
   Field,
-  HeartIcon,
   IconButton,
   Note,
   Option,
@@ -163,10 +162,11 @@ export function NewGoal() {
       endDate: d.type === 'time-locked' ? iso(addMonths(d.months)) : undefined,
       // Always sent, so the goal matches exactly what the user saw on screen
       earnsInterest: d.earnsInterest,
+      // Always sent (0 when the feature is hidden), so no slice is taken that the user didn't see
+      slicePercent: d.slice,
       plan: { frequency: d.frequency, months: d.months, amount: perPeriod, autoSave: d.autoSave, reminders: d.reminders, startDate: todayIso() },
     })
-    if (d.slice) setSlice(g.id, d.slice)
-    if (d.slice && d.pocketCap !== null) setPocketCap(d.pocketCap)
+    if (d.slice && d.pocketCap !== null) await setPocketBuffer(d.pocketCap).catch((e) => toast(`Couldn't change your pocket limit: ${errorText(e)}`))
     const results = await Promise.allSettled(d.partners.map((p) => invitePartner(g.id, p, p.role!)))
     const failed = d.partners.filter((_, i) => results[i]!.status === 'rejected').map((p) => firstName(p.name))
     if (failed.length) toast(`Couldn't invite ${failed.join(' and ')}. Try again from the goal.`)
@@ -248,7 +248,7 @@ export function NewGoal() {
         goalName={d.name.trim()}
         run={async (amt) => {
           const g = await createOnServer()
-          await contributeWithSlice(g.id, amt)
+          await contributeToGoal(g.id, amt)
         }}
         onCancel={() => setPaying(false)}
         onApproved={() => {
@@ -403,8 +403,8 @@ function StepPlan({ d, set, perPeriod, per, target }: { d: Draft; set: (p: Parti
 /** Safety slice: part of each payment fills the user's one emergency pocket, with the cost shown as a date */
 function SafetySlice({ d, set, perPeriod, per, target }: { d: Draft; set: (p: Partial<Draft>) => void; perPeriod: number; per: string; target: number }) {
   const pocket = usePocket()
-  const savedCap = capOf(useEmergencyState())
-  const cap = d.pocketCap ?? savedCap
+  const choices = useSliceChoices()
+  const cap = d.pocketCap ?? pocket.cap
   const full = pocket.balance >= cap
   const [editCap, setEditCap] = useState(false)
   const on = d.slice > 0
@@ -433,7 +433,7 @@ function SafetySlice({ d, set, perPeriod, per, target }: { d: Draft; set: (p: Pa
       {on && (
         <div className="border-t border-[#eef0f1] px-4 pb-4 pt-3">
           <div className="flex gap-2">
-            {EMERGENCY.slices.map((n) => (
+            {choices.map((n) => (
               <Chip key={n} selected={d.slice === n} onClick={() => set({ slice: n })}>
                 {n}%
               </Chip>
@@ -470,7 +470,7 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
   const list = d.partners
   const full = list.length >= MAX_PARTNERS
 
-  // When a partner is added, scroll so their role choice is visible
+  // When a partner is added, scroll so their card is visible
   const prevCount = useRef(list.length)
   useEffect(() => {
     if (list.length > prevCount.current) {
@@ -487,11 +487,9 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
 
   // Partners are told apart by phone number (two contacts can share a name)
   const has = (phone: string) => list.some((p) => toE164(p.phone) === toE164(phone))
-  const add = (c: { name: string; phone: string }) => !full && !has(c.phone) && set({ partners: [...list, { ...c, role: null }] })
+  const add = (c: { name: string; phone: string }) => !full && !has(c.phone) && set({ partners: [...list, { ...c, role: 'supporter' }] })
   const remove = (phone: string) => set({ partners: list.filter((p) => toE164(p.phone) !== toE164(phone)) })
   const toggle = (c: { name: string; phone: string }) => (has(c.phone) ? remove(c.phone) : add(c))
-  const update = (phone: string, patch: Partial<DraftPartner>) =>
-    set({ partners: list.map((p) => (toE164(p.phone) === toE164(phone) ? { ...p, ...patch } : p)) })
 
   return (
     <>
@@ -537,7 +535,7 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
 
       {list.length > 0 && (
         <div ref={roleRef}>
-          <p className="mt-6 text-[14px] font-semibold text-ada-dark">How will {list.length === 1 ? 'they' : 'each partner'} take part?</p>
+          <p className="mt-6 text-[14px] font-semibold text-ada-dark">{list.length === 1 ? 'Your partner' : 'Your partners'}</p>
           <div className="mt-2 flex flex-col gap-3">
             <AnimatePresence initial={false}>
               {list.map((p) => (
@@ -567,16 +565,8 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
                     </button>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <RoleButton on={p.role === 'saver'} icon={UsersIcon} label="Save with me" onClick={() => update(p.phone, { role: 'saver' })} />
-                    <RoleButton on={p.role === 'supporter'} icon={HeartIcon} label="Cheer me on" onClick={() => update(p.phone, { role: 'supporter' })} />
-                  </div>
                   <p className="mt-2 text-[12.5px] leading-snug text-muted">
-                    {p.role === 'saver'
-                      ? `${firstName(p.name)} saves towards their own goal alongside you in a WiseCircle.`
-                      : p.role === 'supporter'
-                        ? `${firstName(p.name)} gets your progress updates, cheers you on and can help through Save Me.`
-                        : 'Choose a role to continue.'}
+                    {firstName(p.name)} gets your progress updates, cheers you on and can help through Save Me.
                   </p>
                 </motion.div>
               ))}
@@ -585,24 +575,8 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
         </div>
       )}
 
-      <Note>Partners can see your progress but can never withdraw or control your money.</Note>
+      <SaveTogetherLink />
     </>
-  )
-}
-
-function RoleButton({ on, icon: I, label, onClick }: { on: boolean; icon: Icon; label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`flex h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 text-[14px] font-semibold transition ${
-        on ? 'border-ada bg-ada text-white' : 'border-[#d5dedf] bg-white text-ada-dark'
-      }`}
-    >
-      <I size={18} />
-      {label}
-    </button>
   )
 }
 
@@ -650,7 +624,7 @@ function StepReview({
           label={d.partners.length > 1 ? 'Partners' : 'Partner'}
           value={
             d.partners.length
-              ? d.partners.map((p) => `${firstName(p.name)} (${p.role === 'saver' ? 'saving with you' : 'supporter'})`).join(', ')
+              ? d.partners.map((p) => firstName(p.name)).join(', ')
               : 'None'
           }
           onEdit={() => goTo(3)}
@@ -708,7 +682,7 @@ function Success({ goal, deposit, onDone }: { goal: Goal; deposit: number; onDon
           {deposit > 0 && <SuccessRow text={`First deposit of ${ghs(deposit)} received`} />}
           <SuccessRow text={`Next saving: ${ghs(goal.plan!.amount, 0)} on ${new Date(goal.nextContribution!.due + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`} />
           {goal.partners?.map((p) => (
-            <SuccessRow key={p.name} text={`Invite sent to ${p.name} to ${p.role === 'saver' ? 'save with you in a WiseCircle' : 'cheer you on'}`} />
+            <SuccessRow key={p.name} text={`Invite sent to ${p.name} to cheer you on`} />
           ))}
         </div>
       </div>

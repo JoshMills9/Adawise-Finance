@@ -47,6 +47,8 @@ export type Goal = {
   milestones?: { months: number; interest: number; earned: number[] }
   /** False for interest-free goals: milestones are still reached, but pay no interest. Can be turned off, never back on. */
   earnsInterest?: boolean
+  /** Percent of each future contribution the server moves into the emergency pocket (0 = off) */
+  slicePercent?: number
   /** Lock state reported by the API (overrides the local lock maths when present) */
   lock?: { locked: boolean; message?: string }
   /** Active Save Me credit taken against this goal's fixed deposit */
@@ -173,8 +175,13 @@ export type SupportedGoal = {
   goalName: string
   icon: string
   type: GoalType
-  saved: number
-  target: number
+  /** Demo only: the API never shows partners amounts (privacy rule), only `percent` */
+  saved?: number
+  target?: number
+  /** Percent of target from the API */
+  percent?: number
+  /** Lock state from the API */
+  lock?: { locked: boolean; message?: string }
   role: 'saver' | 'supporter'
   /** Their recent consistency, shown to partners */
   streak: string
@@ -196,6 +203,8 @@ export type Notice = {
 export const SHOW_PARTNER_SIDE = false
 /** The Save Me loan (borrowing against a fixed deposit) is switched off for now; flip to bring it back */
 export const SHOW_SAVE_ME_LOAN = false
+/** Goals other people made you an accountability partner on (GET /partnering), on the Goals tab */
+export const SHOW_SUPPORTING = true
 /** Emergency protection demo (safety slice, emergency pocket, emergency withdrawal); flip to hide it */
 export const SHOW_EMERGENCY = true
 

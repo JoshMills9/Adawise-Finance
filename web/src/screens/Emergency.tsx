@@ -1,12 +1,13 @@
-// Emergency withdrawal (demo): pocket first, then one protected withdrawal per goal after a
-// 24-hour cooling-off, with a reminder of progress, a top-up plan and an optional partner alert.
+// Emergency withdrawal: pocket first (real, via /emergency/withdraw), then one protected withdrawal per
+// goal after a 24-hour cooling-off (demo: no endpoint yet), with a reminder of progress, a top-up
+// plan and an optional partner alert.
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ADA_DARK, ConfirmSheet, Chip, Field, Note, PrimaryButton, Processing, Ring, SheetRow, SuccessScreen, ToggleRow, WithdrawPinStep, card, goBack } from '../components/ada'
 import { useToast } from '../components/ui'
-import { errorText } from '../lib/adawise'
+import { errorText, withdrawFromPocket } from '../lib/adawise'
 import { ghs, goalPct, withdrawRule, type Goal } from '../lib/demoData'
-import { EMERGENCY, cancelEmergency, declareEmergency, releaseEmergency, skipCoolingOff, useEmergencyState, usePocket, withdrawFromPocket, type Emergency } from '../lib/emergency'
+import { EMERGENCY, cancelEmergency, declareEmergency, releaseEmergency, skipCoolingOff, useEmergencyState, usePocket, type Emergency } from '../lib/emergency'
 import { amountOf, cleanAmount, longDate, perLabel } from '../lib/format'
 import { useGoal } from '../lib/goalStore'
 import { useThemeColor } from '../lib/useThemeColor'
