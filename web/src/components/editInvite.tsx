@@ -1,12 +1,31 @@
-// Changing someone's name, number (and for a goal partner, role) while their invite is still waiting.
+// Changing someone's name, number (and for a goal partner, role and relationship) while their invite is still waiting.
 // Only what changed is sent. A new number gets a fresh SMS link, so the old link stops working.
 import { useEffect, useState } from 'react'
-import { Field, HeartIcon, Option, PrimaryButton, Sheet } from './ada'
+import { Chip, Field, HeartIcon, Option, PrimaryButton, Sheet } from './ada'
+import { RELATIONSHIPS, type Relationship } from '../lib/demoData'
 import { isPhone, toE164 } from '../lib/format'
 import { errorText, type InvitePatch } from '../lib/adawise'
 import { toField } from './contacts'
 
 type Role = 'saver' | 'supporter'
+
+/** Optional "how do you know them?" chips for a goal partner; tap the chosen one again to clear it */
+export function RelationshipPicker({ value, onChange, name }: { value?: Relationship; onChange: (r: Relationship | undefined) => void; name?: string }) {
+  return (
+    <div className="mt-4">
+      <p className="text-[14px] font-semibold text-ada-dark">
+        How do you know {name || 'them'}? <span className="font-normal text-muted">(optional)</span>
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {(Object.keys(RELATIONSHIPS) as Relationship[]).map((r) => (
+          <Chip key={r} selected={value === r} onClick={() => onChange(value === r ? undefined : r)}>
+            {RELATIONSHIPS[r]}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export function EditInviteSheet({
   open,
@@ -14,6 +33,7 @@ export function EditInviteSheet({
   initialName,
   initialPhone = '',
   initialRole,
+  initialRelationship,
   onSave,
   onClose,
   onToast,
@@ -23,9 +43,10 @@ export function EditInviteSheet({
   initialName: string
   /** Leave empty when the API doesn't tell us the number (then a blank field means "keep it") */
   initialPhone?: string
-  /** Pass for goal partners to let the role change too */
+  /** Pass for goal partners to let the role and relationship change too */
   initialRole?: Role
-  onSave: (patch: InvitePatch & { role?: Role }) => Promise<void>
+  initialRelationship?: Relationship
+  onSave: (patch: InvitePatch & { role?: Role; relationship?: Relationship | '' }) => Promise<void>
   onClose: () => void
   onToast: (m: string) => void
 }) {
@@ -33,6 +54,7 @@ export function EditInviteSheet({
   const [name, setName] = useState(initialName)
   const [phone, setPhone] = useState(startPhone)
   const [role, setRole] = useState<Role | undefined>(initialRole)
+  const [relationship, setRelationship] = useState<Relationship | undefined>(initialRelationship)
   const [busy, setBusy] = useState(false)
 
   // Start from what the invite has now each time the sheet opens
@@ -41,6 +63,7 @@ export function EditInviteSheet({
     setName(initialName)
     setPhone(startPhone)
     setRole(initialRole)
+    setRelationship(initialRelationship)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -48,7 +71,8 @@ export function EditInviteSheet({
   const badPhone = phoneChanged && !isPhone(phone)
   const nameChanged = name.trim() !== initialName
   const roleChanged = !!initialRole && role !== initialRole
-  const ok = name.trim().length > 0 && !badPhone && (nameChanged || phoneChanged || roleChanged) && !busy
+  const relationshipChanged = !!initialRole && relationship !== initialRelationship
+  const ok = name.trim().length > 0 && !badPhone && (nameChanged || phoneChanged || roleChanged || relationshipChanged) && !busy
 
   const save = async () => {
     if (!ok) return
@@ -58,6 +82,7 @@ export function EditInviteSheet({
         ...(nameChanged && { name: name.trim() }),
         ...(phoneChanged && { phone: toE164(phone) }),
         ...(roleChanged && { role }),
+        ...(relationshipChanged && { relationship: relationship ?? '' }),
       })
       onToast('Invite updated')
       onClose()
@@ -91,6 +116,7 @@ export function EditInviteSheet({
           <Option selected={role === 'supporter'} onClick={() => setRole('supporter')} icon={HeartIcon} title="Make them a supporter" desc="They follow your progress, encourage you and can help through Save Me. To save together, start a WiseCircle." />
         </div>
       )}
+      {initialRole && <RelationshipPicker value={relationship} onChange={setRelationship} name={name.trim().split(/\s+/)[0]} />}
       <div className="mt-5">
         <PrimaryButton disabled={!ok} onClick={() => void save()}>
           {busy ? 'Saving…' : 'Save changes'}

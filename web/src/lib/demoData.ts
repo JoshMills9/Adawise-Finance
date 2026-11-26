@@ -4,7 +4,30 @@
 export type GoalType = 'flexible' | 'goal-locked' | 'time-locked'
 export type Frequency = 'daily' | 'weekly' | 'monthly'
 
-export type Partner = { name: string; initials: string; role: 'saver' | 'supporter'; status?: 'invited' | 'active'; /** API GoalPartner id */ id?: string }
+export type Partner = {
+  name: string
+  initials: string
+  role: 'saver' | 'supporter'
+  status?: 'invited' | 'active'
+  /** API GoalPartner id */
+  id?: string
+  /** How they know the saver (optional) */
+  relationship?: Relationship
+}
+
+/** The relationships the API accepts for a goal partner, in the order they're offered */
+export const RELATIONSHIPS = {
+  friend: 'Friend',
+  parent: 'Parent',
+  sibling: 'Sibling',
+  spouse: 'Spouse',
+  child: 'Child',
+  relative: 'Relative',
+  colleague: 'Colleague',
+  mentor: 'Mentor',
+  other: 'Other',
+} as const
+export type Relationship = keyof typeof RELATIONSHIPS
 export const MAX_PARTNERS = 2
 
 export type ActivityKind = 'deposit' | 'auto-save' | 'withdrawal' | 'rescue' | 'interest' | 'credit' | 'repayment'
@@ -74,6 +97,8 @@ export type Circle = {
   isOwner?: boolean
   /** The API marks the circle completed once it's reached; no more deposits */
   completed?: boolean
+  /** Your goal in the circle: can money leave it now (same lock rules as any goal), and if not, why */
+  myWithdraw?: { allowed: boolean; reason: string }
 }
 
 export const MAX_CIRCLE_MEMBERS = 10
@@ -104,9 +129,10 @@ export function shortDate(iso: string) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
+/** Goal money only, split the way the API's /home does: available = flexible + goals unlocked right now */
 export const totals = (goals: Goal[]) => {
   const total = goals.reduce((s, g) => s + g.saved, 0)
-  const available = goals.filter((g) => g.type === 'flexible').reduce((s, g) => s + g.saved, 0)
+  const available = goals.filter((g) => withdrawRule(g).allowed).reduce((s, g) => s + g.saved, 0)
   return { total, locked: total - available, available }
 }
 

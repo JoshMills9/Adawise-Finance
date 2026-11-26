@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { PartnerGuideLink, PartnerGuideSheet } from '../components/partnerGuide'
+import { RelationshipPicker } from '../components/editInvite'
 import { AnimatePresence, motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { ClockIcon, DropletIcon, LockIcon } from '../components/icons'
-import { GOAL_TYPE_LABEL, MAX_PARTNERS, SHOW_EMERGENCY, ghs, type Frequency, type Goal, type GoalType } from '../lib/demoData'
+import { GOAL_TYPE_LABEL, MAX_PARTNERS, SHOW_EMERGENCY, ghs, type Relationship, type Frequency, type Goal, type GoalType } from '../lib/demoData'
 import { EMERGENCY, sliceTradeOff, usePocket, useSliceChoices } from '../lib/emergency'
 import { PocketCapPicker } from '../components/pocket'
 import { useToast } from '../components/ui'
@@ -38,7 +39,7 @@ const STEPS = ['Goal', 'Type', 'Plan', 'Partner', 'Review'] as const
 const DEMO_WALLET = '241 234 567'
 
 type Role = 'saver' | 'supporter'
-type DraftPartner = { name: string; phone: string; role: Role | null }
+type DraftPartner = { name: string; phone: string; role: Role | null; relationship?: Relationship }
 type Draft = {
   icon: string
   name: string
@@ -167,13 +168,13 @@ export function NewGoal() {
       plan: { frequency: d.frequency, months: d.months, amount: perPeriod, autoSave: d.autoSave, reminders: d.reminders, startDate: todayIso() },
     })
     if (d.slice && d.pocketCap !== null) await setPocketBuffer(d.pocketCap).catch((e) => toast(`Couldn't change your pocket limit: ${errorText(e)}`))
-    const results = await Promise.allSettled(d.partners.map((p) => invitePartner(g.id, p, p.role!)))
+    const results = await Promise.allSettled(d.partners.map((p) => invitePartner(g.id, p, p.role!, p.relationship)))
     const failed = d.partners.filter((_, i) => results[i]!.status === 'rejected').map((p) => firstName(p.name))
     if (failed.length) toast(`Couldn't invite ${failed.join(' and ')}. Try again from the goal.`)
     // Keep the invites as picked here (with their roles) for the success screen
     const invited = d.partners
       .filter((p) => !failed.includes(firstName(p.name)))
-      .map((p) => ({ name: firstName(p.name), initials: initials(p.name), role: p.role!, status: 'invited' as const }))
+      .map((p) => ({ name: firstName(p.name), initials: initials(p.name), role: p.role!, status: 'invited' as const, relationship: p.relationship }))
     saved.current = { ...g, partners: invited.length ? invited : g.partners }
     return saved.current
   }
@@ -416,16 +417,16 @@ function SafetySlice({ d, set, perPeriod, per, target }: { d: Draft; set: (p: Pa
     ? `Your pocket is already at your ${ghs(cap, 0)} limit, so all of every payment goes to this goal for now.`
     : d.type === 'time-locked'
       ? t.shortAtEnd > 0
-        ? `With a ${pct}% safety slice you'll have about ${ghs(t.shortAtEnd, 0)} less in this goal when it unlocks on ${longDate(addMonths(d.months))}.`
-        : `A ${pct}% safety slice won't change what you have when this goal unlocks.`
+        ? `Putting ${pct}% in your emergency pocket, you'll have about ${ghs(t.shortAtEnd, 0)} less in this goal when it unlocks on ${longDate(addMonths(d.months))}.`
+        : `Putting ${pct}% in your emergency pocket won't change what you have when this goal unlocks.`
       : t.extraPeriods > 0
-        ? `With a ${pct}% safety slice you reach your goal on ${longDate(t.sliceDate)} instead of ${longDate(t.baseDate)}.`
-        : `A ${pct}% safety slice won't change when you reach your goal.`
+        ? `Putting ${pct}% in your emergency pocket, you reach your goal on ${longDate(t.sliceDate)} instead of ${longDate(t.baseDate)}.`
+        : `Putting ${pct}% in your emergency pocket won't change when you reach your goal.`
 
   return (
     <div className="mt-4 rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]">
       <ToggleRow
-        title="Safety slice (recommended)"
+        title="Emergency pocket (recommended)"
         desc={`Put ${pct}% of each payment, about ${ghs(slicePer)} a ${per}, into your emergency pocket`}
         on={on}
         onChange={(v) => set({ slice: v ? EMERGENCY.defaultSlice : 0 })}
@@ -568,6 +569,11 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
                   <p className="mt-2 text-[12.5px] leading-snug text-muted">
                     {firstName(p.name)} gets your progress updates, cheers you on and can help through Save Me.
                   </p>
+                  <RelationshipPicker
+                    value={p.relationship}
+                    name={firstName(p.name)}
+                    onChange={(r) => set({ partners: list.map((x) => (x.phone === p.phone ? { ...x, relationship: r } : x)) })}
+                  />
                 </motion.div>
               ))}
             </AnimatePresence>
@@ -618,7 +624,7 @@ function StepReview({
         <ReviewRow label="Unlocks" value={unlock} />
         <ReviewRow label="Plan" value={`${ghs(perPeriod, 0)} / ${per} for ${d.months} months`} onEdit={() => goTo(2)} />
         <ReviewRow label="Auto-save" value={d.autoSave ? 'On' : 'Off'} />
-        {SHOW_EMERGENCY && <ReviewRow label="Safety" value={d.slice ? `${d.slice}% to your pocket${d.pocketCap !== null ? `, limit ${ghs(d.pocketCap, 0)}` : ''}` : 'No safety slice'} onEdit={() => goTo(2)} />}
+        {SHOW_EMERGENCY && <ReviewRow label="Emergency pocket" value={d.slice ? `${d.slice}% of each payment${d.pocketCap !== null ? `, limit ${ghs(d.pocketCap, 0)}` : ''}` : 'Off'} onEdit={() => goTo(2)} />}
         <ReviewRow label="Interest" value={d.earnsInterest ? 'Earns milestone interest' : 'Interest-free'} onEdit={() => goTo(1)} />
         <ReviewRow
           label={d.partners.length > 1 ? 'Partners' : 'Partner'}

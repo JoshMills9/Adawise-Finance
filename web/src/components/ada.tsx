@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from "motion/react"
 import type { NavigateFunction } from "react-router-dom"
 import { ghs } from '../lib/demoData'
 import { PERIODS, amountOf, cleanAmount } from '../lib/format'
-import { withdrawPin } from '../lib/goalStore'
+import { ApiError } from '../lib/api'
+import { createWithdrawPin, errorText, isPinError, pinAttemptsLeft, pinRetryAfter, verifyWithdrawPin, waitText, withdrawPinStatus } from '../lib/adawise'
 import { BulbIcon, CheckMark } from './goalIcons'
 import { ChevronRight } from './icons'
 
@@ -512,16 +513,17 @@ export function MoneySheet({
   fixedAmount?: number
   suggestions?: number[]
   max?: number
-  /** The real payment (API call + waiting for MoMo). Without it, processing is a short pause. */
-  run?: (amount: number) => Promise<unknown>
+  /** The real payment (API call + waiting for MoMo). Without it, processing is a short pause. `pin` is the checked withdrawal PIN. */
+  run?: (amount: number, pin?: string) => Promise<unknown>
   onClose: () => void
   onDone: (amount: number) => void
 }) {
   const [stage, setStage] = useState<'amount' | 'confirm' | 'pin' | 'processing' | 'failed'>('amount')
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
-  // The PIN is asked once per opening; a retry after a failed payment doesn't ask again
-  const [verified, setVerified] = useState(false)
+  // The PIN is asked once per opening; a retry after a failed payment doesn't ask again (unless the PIN was the problem)
+  const [pin, setPin] = useState<string | null>(null)
+  const verified = pin !== null
   const done = useRef(onDone)
   done.current = onDone
   const runRef = useRef(run)
@@ -531,7 +533,7 @@ export function MoneySheet({
     if (!open) return
     setStage(fixedAmount ? 'confirm' : 'amount')
     setValue(fixedAmount ? String(fixedAmount) : '')
-    setVerified(false)
+    setPin(null)
   }, [open, fixedAmount])
 
   const amount = fixedAmount ?? amountOf(value)
@@ -543,17 +545,19 @@ export function MoneySheet({
       return () => clearTimeout(t)
     }
     let live = true
-    pay(amount).then(
+    pay(amount, pin ?? undefined).then(
       () => live && done.current(amount),
       (e: unknown) => {
         if (!live) return
-        setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.')
+        if (isPinError(e)) setPin(null)
+        setError(e instanceof ApiError ? errorText(e) : e instanceof Error ? e.message : 'Something went wrong. Please try again.')
         setStage('failed')
       },
     )
     return () => {
       live = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, amount])
 
   const withdraw = mode === 'withdraw'
@@ -624,8 +628,8 @@ export function MoneySheet({
       {stage === 'pin' && (
         <WithdrawPinStep
           subtitle={`To withdraw ${ghs(amount)} to MoMo wallet ${DEMO_WALLET}`}
-          onVerified={() => {
-            setVerified(true)
+          onVerified={(p) => {
+            setPin(p)
             setStage('processing')
           }}
           onCancel={() => setStage('confirm')}
@@ -639,7 +643,7 @@ export function MoneySheet({
           <p className="text-[18px] font-bold text-ada-dark">{withdraw ? "Withdrawal didn't go through" : "Payment didn't go through"}</p>
           <p className="mt-2 max-w-[300px] text-[14px] text-muted">{error}</p>
           <div className="mt-6 w-full">
-            <PrimaryButton onClick={() => setStage('confirm')}>Try again</PrimaryButton>
+            <PrimaryButton onClick={() => setStage(withdraw && !verified ? 'pin' : 'confirm')}>Try again</PrimaryButton>
           </div>
           <button type="button" onClick={onClose} className="mt-1 h-[44px] w-full text-[15px] font-semibold text-muted active:opacity-60">
             Close
@@ -674,26 +678,28 @@ export function ConfirmSheet({
   busySubtitle?: string
   /** Ask for the withdrawal PIN before running (when the action moves money out) */
   pin?: string
-  run: () => Promise<unknown>
+  run: (pin?: string) => Promise<unknown>
   onClose: () => void
   onDone: () => void
 }) {
   const [stage, setStage] = useState<'ask' | 'pin' | 'busy' | 'failed'>('ask')
   const [error, setError] = useState('')
-  const [verified, setVerified] = useState(false)
+  const [checked, setChecked] = useState<string | null>(null)
+  const verified = checked !== null
   useEffect(() => {
     if (!open) return
     setStage('ask')
-    setVerified(false)
+    setChecked(null)
   }, [open])
 
-  const go = async () => {
+  const go = async (withPin = checked) => {
     setStage('busy')
     try {
-      await run()
+      await run(withPin ?? undefined)
       onDone()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.')
+      if (isPinError(e)) setChecked(null)
+      setError(e instanceof ApiError ? errorText(e) : e instanceof Error ? e.message : 'Something went wrong. Please try again.')
       setStage('failed')
     }
   }
@@ -705,9 +711,9 @@ export function ConfirmSheet({
       ) : stage === 'pin' ? (
         <WithdrawPinStep
           subtitle={pin}
-          onVerified={() => {
-            setVerified(true)
-            void go()
+          onVerified={(p) => {
+            setChecked(p)
+            void go(p)
           }}
           onCancel={() => setStage('ask')}
         />
@@ -769,15 +775,33 @@ export function goBack(navigate: NavigateFunction, fallback = "/adawise") {
 
 /**
  * Withdrawal PIN inside a sheet: creates one (enter + confirm) the first time, otherwise checks it.
- * Three wrong tries lock withdrawals on this device for a few minutes.
+ * Both happen on the Adawise server, which counts wrong tries and pauses withdrawals after too many.
+ * `onVerified` gets the checked PIN, for calls that send it along (wallet withdrawals).
  */
-export function WithdrawPinStep({ subtitle, onVerified, onCancel }: { subtitle?: string; onVerified: () => void; onCancel: () => void }) {
-  const [step, setStep] = useState<'enter' | 'create' | 'confirm'>(() => (withdrawPin.has() ? 'enter' : 'create'))
+export function WithdrawPinStep({ subtitle, onVerified, onCancel }: { subtitle?: string; onVerified: (pin: string) => void; onCancel: () => void }) {
+  const [step, setStep] = useState<'loading' | 'enter' | 'create' | 'confirm' | 'checking'>('loading')
+  const [back, setBack] = useState<'enter' | 'confirm'>('enter')
   const [firstPin, setFirstPin] = useState('')
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [lockedUntil, setLockedUntil] = useState(() => withdrawPin.lockedUntil())
+  const [lockedUntil, setLockedUntil] = useState(0)
   const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    let live = true
+    withdrawPinStatus().then(
+      (s) => {
+        if (!live) return
+        if (s.lockedFor > 0) lock(s.lockedFor)
+        // Unknown: ask for it; the server says "not set" if there isn't one and we switch to creating it
+        setStep(s.hasPin === false ? 'create' : 'enter')
+      },
+      () => live && setStep('enter'),
+    )
+    return () => {
+      live = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!lockedUntil) return
@@ -785,23 +809,54 @@ export function WithdrawPinStep({ subtitle, onVerified, onCancel }: { subtitle?:
     return () => clearInterval(t)
   }, [lockedUntil])
 
+  function lock(secs: number) {
+    setNow(Date.now())
+    setLockedUntil(Date.now() + secs * 1000)
+  }
   const wrong = (msg: string) => {
     setError(msg)
     setAttempt((a) => a + 1)
   }
 
+  const submit = async (pin: string, from: 'enter' | 'confirm') => {
+    setBack(from)
+    setStep('checking')
+    try {
+      await (from === 'enter' ? verifyWithdrawPin(pin) : createWithdrawPin(pin))
+      onVerified(pin)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'withdrawal_pin_locked') {
+        lock(pinRetryAfter(e))
+        setStep('enter')
+      } else if (e instanceof ApiError && e.code === 'withdrawal_pin_not_set') {
+        setStep('create')
+        wrong('You don’t have a withdrawal PIN yet. Create one now.')
+      } else if (e instanceof ApiError && e.code === 'invalid_withdrawal_pin') {
+        setStep('enter')
+        if (pinAttemptsLeft(e) === 0) lock(pinRetryAfter(e))
+        else wrong(errorText(e))
+      } else {
+        // Network or other server trouble: start this step again
+        setStep(from === 'enter' ? 'enter' : 'create')
+        wrong(errorText(e))
+      }
+    }
+  }
+
   if (lockedUntil && lockedUntil > now) {
-    const secs = Math.ceil((lockedUntil - now) / 1000)
-    const wait = secs >= 60 ? `${Math.ceil(secs / 60)} min` : `${secs}s`
     return (
       <div className="flex flex-col items-center pt-6 text-center">
         <p className="text-[18px] font-bold text-ada-dark">Withdrawals are paused</p>
-        <p className="mt-2 max-w-[300px] text-[14px] text-muted">Too many wrong PINs. To keep your money safe, try again in {wait}.</p>
+        <p className="mt-2 max-w-[300px] text-[14px] text-muted">Too many wrong PINs. To keep your money safe, try again in {waitText((lockedUntil - now) / 1000)}.</p>
         <div className="mt-6 w-full">
           <PrimaryButton onClick={onCancel}>OK</PrimaryButton>
         </div>
       </div>
     )
+  }
+
+  if (step === 'loading' || step === 'checking') {
+    return <Processing title={step === 'loading' ? 'One moment…' : back === 'enter' ? 'Checking your PIN…' : 'Saving your PIN…'} subtitle="Keeping your money safe" />
   }
 
   return (
@@ -828,16 +883,8 @@ export function WithdrawPinStep({ subtitle, onVerified, onCancel }: { subtitle?:
               setStep('create')
               return wrong("PINs don't match. Try again.")
             }
-            withdrawPin.set(pin)
-            onVerified()
-          } else {
-            const r = withdrawPin.check(pin)
-            if (r.ok) return onVerified()
-            if (r.lockedUntil) {
-              setNow(Date.now())
-              setLockedUntil(r.lockedUntil)
-            } else wrong(`Incorrect PIN. ${r.triesLeft} ${r.triesLeft === 1 ? 'try' : 'tries'} left`)
-          }
+            void submit(pin, 'confirm')
+          } else void submit(pin, 'enter')
         }}
       />
       <button type="button" onClick={onCancel} className="mt-2 h-[44px] w-full text-[15px] font-semibold text-muted active:opacity-60">

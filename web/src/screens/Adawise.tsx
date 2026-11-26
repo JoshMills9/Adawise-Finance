@@ -30,7 +30,6 @@ import {
   type Circle,
   type Goal,
   type SupportedGoal,
-  withdrawRule,
   SHOW_EMERGENCY,
 } from '../lib/demoData'
 import { usePocket } from '../lib/emergency'
@@ -40,7 +39,7 @@ import { Glyph } from '../components/goalIcons'
 import { CircleInvites } from '../components/circleInvites'
 import { ACTIVITY_LIMIT, EmptyState, HeartIcon, MoneySheet, Progress, Radio, Sheet, PrimaryButton, ShowAllToggle } from '../components/ada'
 import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
-import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawFromGoal, withdrawFromPocket, withdrawFromWallet } from '../lib/adawise'
+import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
 import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet, type WalletEntry } from "../lib/goalStore"
 
 const ADA_DARK = '#12212F'
@@ -78,7 +77,7 @@ export function Adawise() {
   const total = wallet.summary?.total ?? computed.total + wallet.balance
   const locked = wallet.summary?.locked ?? computed.locked
   const available = wallet.summary?.available ?? computed.available + wallet.balance
-  const canWithdraw = wallet.balance > 0 || pocketHeld > 0 || goals.some((g) => g.saved > 0 && withdrawRule(g).allowed)
+  const canWithdraw = available > 0 || pocketHeld > 0
   const [depositing, setDepositing] = useState(false)
   const money = (n: number) => (hidden ? 'GHS ****' : ghs(n))
   const activity = recentActivity(goals, wallet.activity)
@@ -329,8 +328,7 @@ export function Adawise() {
       {/* Withdraw: pick where the money comes from, then the usual withdraw flow */}
       <WithdrawSourceSheet
         open={withdrawing}
-        goals={goals}
-        walletBalance={wallet.balance}
+        walletBalance={available}
         pocketBalance={pocketHeld}
         onClose={() => setWithdrawing(false)}
         onPick={(src) => {
@@ -342,9 +340,9 @@ export function Adawise() {
         open={source !== null}
         mode="withdraw"
         title="Withdraw"
-        to={source?.kind === 'goal' ? source.goal.name : source?.kind === 'pocket' ? 'Emergency pocket' : 'Wallet'}
-        max={source ? sourceAmount(source) : undefined}
-        run={(amt) => (source?.kind === 'goal' ? withdrawFromGoal(source.goal.id, amt) : source?.kind === 'pocket' ? withdrawFromPocket(amt) : withdrawFromWallet(amt))}
+        to={source?.kind === 'pocket' ? 'Emergency pocket' : 'Wallet'}
+        max={source?.amount}
+        run={(amt, pin) => (source?.kind === 'pocket' ? withdrawFromPocket(amt, pin) : withdrawAvailable(amt, pin))}
         onClose={() => setSource(null)}
         onDone={(amt) => {
           toast(`${ghs(amt)} sent to your MoMo wallet`)
@@ -605,32 +603,26 @@ export function SupportedCard({ goal: s, onCheer }: { goal: SupportedGoal; onChe
 
 /* ---------- withdraw ---------- */
 
-type WithdrawSource = { kind: 'wallet'; amount: number } | { kind: 'pocket'; amount: number } | { kind: 'goal'; goal: Goal }
-const sourceAmount = (s: WithdrawSource) => (s.kind === 'goal' ? s.goal.saved : s.amount)
+type WithdrawSource = { kind: 'wallet' | 'pocket'; amount: number }
 
-/** Where to withdraw from: the Adawise wallet, or any goal that's unlocked right now */
+/** Where to withdraw from: the Adawise wallet (wallet + unlocked goals and circles, the card's Available) or the emergency pocket */
 function WithdrawSourceSheet({
   open,
-  goals,
   walletBalance,
   pocketBalance,
   onClose,
   onPick,
 }: {
   open: boolean
-  goals: Goal[]
   walletBalance: number
   pocketBalance: number
   onClose: () => void
   onPick: (s: WithdrawSource) => void
 }) {
   const [picked, setPicked] = useState<string>('')
-  const unlocked = goals.filter((g) => g.saved > 0 && withdrawRule(g).allowed)
-  const lockedCount = goals.filter((g) => g.saved > 0 && !withdrawRule(g).allowed).length
   const options: { id: string; title: string; sub: string; amount: number; src: WithdrawSource }[] = [
-    ...(walletBalance > 0 ? [{ id: 'wallet', title: 'Adawise wallet', sub: 'Your deposits', amount: walletBalance, src: { kind: 'wallet', amount: walletBalance } as const }] : []),
+    ...(walletBalance > 0 ? [{ id: 'wallet', title: 'Adawise wallet', sub: 'Wallet, unlocked goals & circles', amount: walletBalance, src: { kind: 'wallet', amount: walletBalance } as const }] : []),
     ...(pocketBalance > 0 ? [{ id: 'pocket', title: 'Emergency pocket', sub: 'From your safety slices', amount: pocketBalance, src: { kind: 'pocket', amount: pocketBalance } as const }] : []),
-    ...unlocked.map((g) => ({ id: g.id, title: g.name, sub: withdrawRule(g).reason, amount: g.saved, src: { kind: 'goal', goal: g } as const })),
   ]
   const choice = options.find((o) => o.id === picked)
 
@@ -660,13 +652,9 @@ function WithdrawSourceSheet({
           ))}
         </div>
       ) : (
-        <p className="mt-6 rounded-[16px] bg-[#f4f6f7] px-4 py-6 text-center text-[14px] text-muted">Nothing to withdraw right now. Your goals are still locked.</p>
+        <p className="mt-6 rounded-[16px] bg-[#f4f6f7] px-4 py-6 text-center text-[14px] text-muted">Nothing is unlocked to withdraw right now.</p>
       )}
-      {lockedCount > 0 && options.length > 0 && (
-        <p className="mt-3 text-[12.5px] text-muted">
-          {lockedCount} locked goal{lockedCount > 1 ? 's' : ''} can't be withdrawn until {lockedCount > 1 ? 'they unlock' : 'it unlocks'}.
-        </p>
-      )}
+      <p className="mt-3 text-[12.5px] text-muted">Taken from your wallet first, then from goals and circles that are unlocked. Locked money stays put.</p>
 
       <div className="mt-5">
         <PrimaryButton

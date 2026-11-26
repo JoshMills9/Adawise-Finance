@@ -1,7 +1,7 @@
 // Adawise backend ↔ app: maps API payloads into the app's own types (so screens don't change)
 // and wraps the calls each screen makes. Results land in the stores in goalStore.ts.
 import { api, ApiError, auth, firstDetail, fromMoney, list, toMoney, waitForPayment, type ApiUser, type PaymentAttempt } from './api'
-import { ghs, type Activity, type SupportedGoal, type Circle, type Frequency, type Goal, type GoalType, type Notice, type Partner } from './demoData'
+import { ghs, type Relationship, type Activity, type SupportedGoal, type Circle, type Frequency, type Goal, type GoalType, type Notice, type Partner } from './demoData'
 import { firstName, initials, iso, isPhone, toE164 } from './format'
 import { badgeStore, circleInviteStore, circleStore, contactStore, goalStore, noticeStore, pocketStore, prefsStore, profileStore, saveMeStore, supportStore, walletStore, type WalletEntry } from './goalStore'
 
@@ -29,6 +29,8 @@ type ApiPartner = {
   initials: string
   status: 'invited' | 'accepted' | 'declined' | 'removed'
   role: 'saver' | 'supporter'
+  /** How they know the saver; "" when not set */
+  relationship?: Relationship | ''
 }
 export type ApiGoal = {
   id: string
@@ -101,6 +103,7 @@ function toPartners(raw: unknown[] | undefined): Partner[] | undefined {
         initials: label ? initials(label) : (p.initials ?? 'P'),
         role: p.role === 'saver' ? 'saver' : 'supporter',
         status: p.status === 'accepted' ? 'active' : 'invited',
+        relationship: p.relationship || undefined,
       }
     })
   return ps.length ? ps : undefined
@@ -504,15 +507,16 @@ export async function pocketActivity(): Promise<PocketMove[]> {
 let inWallet: number | null = null
 
 /** Pocket → wallet (instant), then wallet → MoMo */
-export async function withdrawFromPocket(amount: number) {
+export async function withdrawFromPocket(amount: number, pin?: string) {
   if (inWallet !== amount) {
     await api.post('/emergency/withdraw/', { amount: toMoney(amount) }, { idempotent: true })
     inWallet = amount
   }
   try {
-    await withdrawFromWallet(amount)
+    await withdrawFromWallet(amount, pin)
   } catch (e) {
     await Promise.all([refreshWallet(), refreshPocket()]).catch(() => undefined)
+    if (isPinError(e)) throw e // the money waits in the wallet; the retry asks for the PIN and only does the MoMo step
     throw new ApiError(`Your ${ghs(amount)} left the pocket and is in your Adawise wallet, but sending it to MoMo didn't work. Try again to finish.`, 422, 'pocket_momo_failed')
   }
   inWallet = null
@@ -635,8 +639,15 @@ export async function refreshCircle(id: string) {
     api.get<ApiCircle>(`/circles/${id}/`),
     list<ApiCircleActivity>(`/circles/${id}/activity/`, {}, 2).catch(() => null), // the circle still opens without its feed
   ])
+  // Your goal in the circle says whether its money can be withdrawn yet
+  const mine = c.my_goal_id ? await api.get<ApiGoal>(`/goals/${c.my_goal_id}/`).catch(() => null) : null
   const prev = circleStore.all().find((x) => x.id === id)
-  const circle = toCircle(c, undefined, prev)
+  const circle = {
+    ...toCircle(c, undefined, prev),
+    myWithdraw: mine
+      ? { allowed: !!mine.can_withdraw, reason: mine.lock_state?.message || (mine.can_withdraw ? 'Available to withdraw.' : 'Locked until the circle is complete.') }
+      : prev?.myWithdraw,
+  }
   circleStore.upsert(feed ? { ...circle, activity: toCircleActivity(feed) } : circle)
 }
 
@@ -745,6 +756,14 @@ export async function inviteToCircle(circleId: string, people: Person[]) {
   await refreshCircle(circleId).catch(() => undefined)
 }
 
+/** Your goal in a circle → MoMo, once it's unlocked (same lock rules as any goal) */
+export async function withdrawFromCircle(circle: Circle, amount: number) {
+  if (!circle.myGoalId) throw new ApiError("Your goal in this circle isn't ready yet. Try again in a moment.", 400)
+  const p = await api.post<PaymentAttempt>(`/goals/${circle.myGoalId}/withdrawals/`, { amount: toMoney(amount) }, { idempotent: true })
+  await waitForPayment(p)
+  await Promise.all([refreshCircle(circle.id), refreshWallet()])
+}
+
 /** Adding money to a circle pays into your own goal in it */
 export async function contributeToCircle(circle: Circle, amount: number) {
   if (!circle.myGoalId) throw new ApiError("Your goal in this circle isn't ready yet. Try again in a moment.", 400)
@@ -763,11 +782,67 @@ export async function depositToWallet(amount: number) {
   await refreshWallet()
 }
 
-/** Adawise wallet → MoMo */
-export async function withdrawFromWallet(amount: number) {
-  const p = await api.post<PaymentAttempt>('/wallet/withdrawals/', { amount: toMoney(amount) }, { idempotent: true })
+/** Adawise wallet → MoMo. The server checks the withdrawal PIN (when it has the PIN switched on). */
+export async function withdrawFromWallet(amount: number, pin?: string) {
+  const p = await api.post<PaymentAttempt>('/wallet/withdrawals/', { amount: toMoney(amount), ...(pin && { withdrawal_pin: pin }) }, { idempotent: true })
   await waitForPayment(p)
   await refreshWallet()
+}
+
+/* ---------- "Adawise wallet" on Home: the wallet plus every unlocked goal and circle ---------- */
+
+type Part = { goalId?: string; name: string; amount: number }
+// The parts already sent, so a retry after a failure only sends what's left
+let available: { total: number; parts: Part[]; done: number } | null = null
+
+/** Where the money comes from: the wallet first, then goals that reached their target, then other unlocked goals (largest first) */
+async function planAvailable(amount: number): Promise<Part[]> {
+  const [w, goals] = await Promise.all([api.get<{ balance: string }>('/wallet/'), list<ApiGoal>('/goals/')])
+  const open = goals
+    .filter((g) => g.status !== 'closed' && g.can_withdraw && fromMoney(g.balance) > 0)
+    .sort((a, b) => Number(b.status === 'completed') - Number(a.status === 'completed') || fromMoney(b.balance) - fromMoney(a.balance))
+  const sources: Part[] = [{ name: 'Adawise wallet', amount: fromMoney(w.balance) }, ...open.map((g) => ({ goalId: g.id, name: g.name, amount: fromMoney(g.balance) }))]
+  const parts: Part[] = []
+  let left = Math.round(amount * 100)
+  for (const s of sources) {
+    const take = Math.min(left, Math.round(s.amount * 100))
+    if (take > 0) parts.push({ ...s, amount: take / 100 })
+    left -= take
+  }
+  if (left > 0) {
+    const most = sources.reduce((t, s) => t + s.amount, 0)
+    throw new ApiError(`You can withdraw up to ${ghs(most)} right now. Pull to refresh and try a smaller amount.`, 400, 'insufficient_available')
+  }
+  return parts
+}
+
+/**
+ * Sends `amount` of the user's available money to MoMo: from the wallet first (with the PIN), then from
+ * unlocked goals and circles. Each part is its own MoMo payout; a retry only sends the parts that are left.
+ */
+export async function withdrawAvailable(amount: number, pin?: string) {
+  if (available?.total !== amount) available = { total: amount, parts: await planAvailable(amount), done: 0 }
+  const plan = available
+  try {
+    for (; plan.done < plan.parts.length; plan.done++) {
+      const part = plan.parts[plan.done]!
+      const p = part.goalId
+        ? await api.post<PaymentAttempt>(`/goals/${part.goalId}/withdrawals/`, { amount: toMoney(part.amount) }, { idempotent: true })
+        : await api.post<PaymentAttempt>('/wallet/withdrawals/', { amount: toMoney(part.amount), ...(pin && { withdrawal_pin: pin }) }, { idempotent: true })
+      await waitForPayment(p)
+    }
+  } catch (e) {
+    const sent = plan.parts.slice(0, plan.done).reduce((t, p) => t + p.amount, 0)
+    if (!sent) available = null // nothing moved: the next try starts over
+    await Promise.all([refreshGoals(), refreshWallet(), refreshCircles()]).catch(() => undefined)
+    if (sent > 0 && !isPinError(e)) {
+      const part = plan.parts[plan.done]!
+      throw new ApiError(`${ghs(sent)} is on its way to MoMo, but the ${ghs(part.amount)} from ${part.name} didn't go through (${errorText(e)}). Try again to send the rest.`, 422, 'partial_withdrawal')
+    }
+    throw e
+  }
+  available = null
+  await Promise.all([refreshGoals(), refreshWallet(), refreshCircles()])
 }
 
 /** Goal → MoMo (lock rules are enforced by the backend) */
@@ -783,6 +858,55 @@ export async function contributeToGoal(goalId: string, amount: number) {
   if (isAttempt(res)) await waitForPayment(res)
   // The server may have moved a safety slice from the goal into the pocket
   await Promise.all([refreshGoal(goalId), refreshWallet(), refreshPocket().catch(() => undefined)])
+}
+
+/* ---------- withdrawal PIN (set and checked by the server) ---------- */
+
+const PIN_CODES = new Set(['invalid_withdrawal_pin', 'withdrawal_pin_locked', 'withdrawal_pin_not_set', 'withdrawal_pin_required'])
+/** The withdrawal was refused because of the PIN (no money moved), so the PIN should be asked again */
+export const isPinError = (e: unknown): e is ApiError => e instanceof ApiError && !!e.code && PIN_CODES.has(e.code)
+
+const detail = (e: ApiError, key: string) => {
+  const v = (e.details as Record<string, unknown> | null | undefined)?.[key]
+  return typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : undefined
+}
+export const pinAttemptsLeft = (e: ApiError) => detail(e, 'attempts_remaining')
+/** Seconds until a locked PIN can be tried again (5 minutes when the server doesn't say) */
+export const pinRetryAfter = (e: ApiError) => detail(e, 'retry_after_seconds') ?? 300
+export const waitText = (secs: number) => (secs >= 60 ? `${Math.ceil(secs / 60)} min` : `${Math.max(1, Math.ceil(secs))}s`)
+
+// The spec gives no schema for the status ("has a PIN, required, locked"), so a few likely names are read
+type ApiPinStatus = Record<string, unknown>
+const flag = (s: ApiPinStatus, ...keys: string[]) => keys.map((k) => s[k]).find((v): v is boolean => typeof v === 'boolean')
+const num = (s: ApiPinStatus, ...keys: string[]) => keys.map((k) => s[k]).find((v): v is number => typeof v === 'number')
+
+export type PinStatus = {
+  /** Undefined when the server's answer didn't say; the PIN pad then asks for it and switches to "create" if there's none */
+  hasPin?: boolean
+  /** Seconds until it can be tried again; 0 when it isn't locked */
+  lockedFor: number
+}
+
+export async function withdrawPinStatus(): Promise<PinStatus> {
+  const s = await api.get<ApiPinStatus>('/me/withdrawal-pin/')
+  const locked = flag(s, 'locked', 'is_locked') ?? false
+  const until = typeof s.locked_until === 'string' ? (Date.parse(s.locked_until) - Date.now()) / 1000 : undefined
+  const lockedFor = Math.max(0, num(s, 'retry_after_seconds', 'locked_for_seconds') ?? until ?? (locked ? 300 : 0))
+  return { hasPin: flag(s, 'has_pin', 'pin_set', 'is_set', 'has_withdrawal_pin', 'set'), lockedFor: locked || lockedFor > 0 ? lockedFor : 0 }
+}
+
+/** Creates the PIN (the server keeps only a hash) */
+export async function createWithdrawPin(pin: string) {
+  await api.post('/me/withdrawal-pin/', { pin })
+}
+
+/**
+ * Checks the PIN on the server before money moves. Only wallet withdrawals take the PIN themselves;
+ * goal and pocket withdrawals don't, and there's no "verify" endpoint, so this "changes" the PIN to
+ * itself: the server checks current_pin, counts a wrong one and locks after too many.
+ */
+export async function verifyWithdrawPin(pin: string) {
+  await api.post('/me/withdrawal-pin/', { current_pin: pin, pin })
 }
 
 /* ---------- goals ---------- */
@@ -824,9 +948,9 @@ export async function createGoal(input: NewGoalInput): Promise<Goal> {
 }
 
 /** Invites someone to a goal as a saver ("save with me") or a supporter ("cheer me on") */
-export async function invitePartner(goalId: string, person: Person, role: 'saver' | 'supporter') {
+export async function invitePartner(goalId: string, person: Person, role: 'saver' | 'supporter', relationship?: Relationship) {
   const [p] = toNamed([person])
-  await api.post(`/goals/${goalId}/partners/`, { ...p, role })
+  await api.post(`/goals/${goalId}/partners/`, { ...p, role, ...(relationship && { relationship }) })
 }
 
 /** Auto-save / reminders toggles; optimistic, rolled back if the API refuses */
@@ -845,6 +969,15 @@ function friendlyBase(e: ApiError) {
   if (e.code === 'invite_limit' || e.status === 429) return "You've reached today's invite limit, or invited this person a moment ago. Wait a little or try again tomorrow."
   if (e.code === 'insufficient_emergency_balance') return "Your emergency pocket doesn't have that much. Pull to refresh and try a smaller amount."
   if (e.code === 'invalid_buffer') return 'Pick a pocket limit between GHS 10 and GHS 10,000.'
+  if (e.code === 'invalid_relationship') return "That relationship isn't one Adawise knows. Pick one of the options shown."
+  if (e.code === 'withdrawal_pin_locked') return `Too many wrong PINs. Withdrawals are paused for ${waitText(pinRetryAfter(e))}.`
+  if (e.code === 'invalid_withdrawal_pin') {
+    const left = pinAttemptsLeft(e)
+    return left === undefined ? 'Incorrect withdrawal PIN.' : `Incorrect PIN. ${left} ${left === 1 ? 'try' : 'tries'} left`
+  }
+  if (e.code === 'withdrawal_pin_not_set') return 'Create a withdrawal PIN first.'
+  if (e.code === 'withdrawal_pin_required') return 'Enter your withdrawal PIN to continue.'
+  if (e.code === 'invalid_pin_format') return 'Your withdrawal PIN must be 4 digits.'
   if (e.code === 'invalid_safety_slice_percent') return "That safety slice isn't available. Pick one of the options shown."
   if (e.code === 'interest_cannot_be_reenabled') return "Interest can't be turned back on for this goal."
   if (e.code === 'partner_opted_out') return 'One of the people you invited has opted out of SMS invites from Adawise. Remove them or use a different number.'
@@ -888,8 +1021,13 @@ export async function leaveCircle(circleId: string) {
 }
 
 /** Owner only, while they're still "invited"; same rules as editing a circle invite (a new number gets a fresh SMS) */
-export async function editPartnerInvite(goalId: string, partnerId: string, patch: InvitePatch & { role?: 'saver' | 'supporter' }) {
-  await api.patch(`/goals/${goalId}/partners/${partnerId}/`, { name: patch.name?.trim(), phone: patch.phone ? toE164(patch.phone) : undefined, role: patch.role })
+export async function editPartnerInvite(goalId: string, partnerId: string, patch: InvitePatch & { role?: 'saver' | 'supporter'; relationship?: Relationship | '' }) {
+  await api.patch(`/goals/${goalId}/partners/${partnerId}/`, {
+    name: patch.name?.trim(),
+    phone: patch.phone ? toE164(patch.phone) : undefined,
+    role: patch.role,
+    relationship: patch.relationship, // "" clears it
+  })
   await refreshGoal(goalId)
 }
 

@@ -5,7 +5,7 @@ import { ADA_DARK, Chip, DEMO_NAME, DEMO_WALLET, EmptyState, ToggleRow, card } f
 import { useToast } from '../components/ui'
 import { ChevronRight, FlagIcon, HomeIcon, PlusIcon, ProfileIcon, SearchIcon, UsersIcon } from '../components/icons'
 import { GOAL_TYPE_LABEL, SHOW_PARTNER_SIDE, SHOW_SAVE_ME_LOAN, SHOW_SUPPORTING, creditLeft, circleProgress, ghs, totals, type Frequency, type GoalType } from '../lib/demoData'
-import { signOutAdawise, useBadges, useCircles, useGoals, usePrefs, useProfile, useRequests, useSaveMe, useSupporting, useUnreadCount } from '../lib/goalStore'
+import { signOutAdawise, useBadges, useCircles, useGoals, usePrefs, useProfile, useRequests, useSaveMe, useSupporting, useUnreadCount, useWallet } from '../lib/goalStore'
 import { auth } from '../lib/api'
 import { errorText, refreshAdawise, setInterestFree } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
@@ -295,10 +295,12 @@ export function ProfileTab() {
   const owed = goals.reduce((t, g) => t + (g.credit ? creditLeft(g.credit) : 0), 0)
   const earnedBadges = badges.filter((b) => b.earned).length
   const profile = useProfile()
+  const { summary: walletSummary, balance: walletBalance } = useWallet()
   const prefs = usePrefs()
   const [toast, toastNode] = useToast()
   const name = profile?.name || auth.user()?.name || DEMO_NAME
-  const total = profile?.totalSaved ?? totals(goals).total
+  // Home's total is re-read after every money move; the profile's only when the app refreshes (same number per the API)
+  const total = walletSummary?.total ?? profile?.totalSaved ?? totals(goals).total + walletBalance
   const owedNow = Math.max(owed, profile?.loanOwed ?? 0)
   // "+233241380745" → "241 380 745", the way MoMo shows the number
   const local = (profile?.phone ?? auth.user()?.phone ?? '').replace(/^\+?233/, '')

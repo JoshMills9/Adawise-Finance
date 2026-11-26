@@ -8,7 +8,7 @@ import { addMonths, contribution, firstName, initials, localPhone, longDate, per
 import { circleStore, useCircle, useContacts } from '../lib/goalStore'
 import type { CircleMember } from '../lib/demoData'
 import { ApiError } from '../lib/api'
-import { cancelCircleInvite, contributeToCircle, editCircleInvite, errorText, inviteToCircle, leaveCircle, refreshCircle, resendCircleInvite, updateCircle } from '../lib/adawise'
+import { cancelCircleInvite, contributeToCircle, withdrawFromCircle, editCircleInvite, errorText, inviteToCircle, leaveCircle, refreshCircle, resendCircleInvite, updateCircle } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph, TrophyIcon } from '../components/goalIcons'
 import { Celebration, CelebrationButton } from '../components/celebration'
@@ -26,6 +26,7 @@ export function CircleDetail() {
   const [showAllActivity, setShowAllActivity] = useState(false)
   const [loading, setLoading] = useState(true)
   const [leaving, setLeaving] = useState(false)
+  const [withdrawing, setWithdrawing] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [pending, setPending] = useState<CircleMember | null>(null)
   const back = () => goBack(navigate)
@@ -72,6 +73,7 @@ export function CircleDetail() {
   const me = circle.members.find((m) => m.you)
   // Once your share (or the whole circle) is complete the API takes no more deposits
   const done = !!circle.completed || (!!me && memberPct(circle, me) >= 100)
+  const canWithdraw = !!me && me.saved > 0 && !!circle.myWithdraw?.allowed
   const per = perLabel(circle.frequency)
   const perPeriod = contribution(circle.targetPerMember, circle.months, circle.frequency)
   const ends = addMonths(circle.months, circle.createdAt)
@@ -143,6 +145,15 @@ export function CircleDetail() {
                 <p className="min-w-0 text-[13px] text-muted">
                   <span className="whitespace-nowrap">Plan: {ghs(perPeriod, 0)} / {per}</span>
                 </p>
+                {canWithdraw && (
+                  <button
+                    type="button"
+                    onClick={() => setWithdrawing(true)}
+                    className="ml-auto flex h-[38px] shrink-0 items-center whitespace-nowrap rounded-full border border-ada px-4 narrow:px-3 text-[14px] font-semibold text-ada active:bg-ada-soft"
+                  >
+                    Withdraw
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={done}
@@ -296,6 +307,19 @@ export function CircleDetail() {
         onDone={(amt) => {
           setAdding(false)
           toast(`${ghs(amt)} added to ${circle.name}`)
+        }}
+      />
+      <MoneySheet
+        open={withdrawing}
+        mode="withdraw"
+        title="Withdraw from your circle savings"
+        to={circle.name}
+        max={me?.saved}
+        run={(amt) => withdrawFromCircle(circle, amt)}
+        onClose={() => setWithdrawing(false)}
+        onDone={(amt) => {
+          setWithdrawing(false)
+          toast(`${ghs(amt)} sent to your MoMo wallet`)
         }}
       />
       <ConfirmSheet

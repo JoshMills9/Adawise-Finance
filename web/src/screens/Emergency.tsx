@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ADA_DARK, ConfirmSheet, Chip, Field, Note, PrimaryButton, Processing, Ring, SheetRow, SuccessScreen, ToggleRow, WithdrawPinStep, card, goBack } from '../components/ada'
 import { useToast } from '../components/ui'
-import { errorText, withdrawFromPocket } from '../lib/adawise'
+import { errorText, isPinError, withdrawFromPocket } from '../lib/adawise'
 import { ghs, goalPct, withdrawRule, type Goal } from '../lib/demoData'
 import { EMERGENCY, cancelEmergency, declareEmergency, releaseEmergency, skipCoolingOff, useEmergencyState, usePocket, type Emergency } from '../lib/emergency'
 import { amountOf, cleanAmount, longDate, perLabel } from '../lib/format'
@@ -31,6 +31,8 @@ export function EmergencyWithdraw() {
   const [topUp, setTopUp] = useState<Emergency['topUp'] | null>(null)
   const [tell, setTell] = useState(false)
   const [error, setError] = useState('')
+  // The checked withdrawal PIN, sent with the pocket's MoMo step
+  const [pin, setPin] = useState<string | null>(null)
 
   if (!goal) {
     return (
@@ -200,7 +202,10 @@ export function EmergencyWithdraw() {
       <FlowShell title="Confirm" onBack={() => setStage('review')}>
         <WithdrawPinStep
           subtitle={fromPocket > 0 ? `To send ${ghs(fromPocket)} from your pocket to MoMo` : `To declare an emergency on ${goal.name}`}
-          onVerified={() => setStage('paying')}
+          onVerified={(p) => {
+            setPin(p)
+            setStage('paying')
+          }}
           onCancel={() => setStage('review')}
         />
       </FlowShell>
@@ -211,11 +216,12 @@ export function EmergencyWithdraw() {
     return (
       <Paying
         run={async () => {
-          if (fromPocket > 0) await withdrawFromPocket(fromPocket)
+          if (fromPocket > 0) await withdrawFromPocket(fromPocket, pin ?? undefined)
           if (fromGoal > 0) declareEmergency({ goalId: goal.id, amount: fromGoal, fromPocket, tellPartners: tell, topUp: topUp ?? undefined })
         }}
         onDone={() => setStage(fromGoal > 0 ? 'cooling' : 'pocket-done')}
         onFail={(e) => {
+          if (isPinError(e)) setPin(null)
           setError(errorText(e))
           setStage('failed')
         }}
@@ -225,7 +231,7 @@ export function EmergencyWithdraw() {
 
   if (stage === 'failed') {
     return (
-      <FlowShell title="Emergency" onBack={() => setStage('review')} footer={<PrimaryButton onClick={() => setStage('paying')}>Try again</PrimaryButton>}>
+      <FlowShell title="Emergency" onBack={() => setStage('review')} footer={<PrimaryButton onClick={() => setStage(pin === null ? 'pin' : 'paying')}>Try again</PrimaryButton>}>
         <p className="pt-8 text-center text-[18px] font-bold text-ada-dark">That didn't go through</p>
         <p className="mt-2 text-center text-[14px] text-muted">{error}</p>
       </FlowShell>

@@ -47,6 +47,8 @@ import {
   type Activity,
   type Goal,
   type Partner,
+  RELATIONSHIPS,
+  type Relationship,
 } from '../lib/demoData'
 import { addMonths, amountOf, cleanAmount, firstName, initials, iso, localPhone, longDate, perLabel } from '../lib/format'
 import { PartnerGuideLink, PartnerGuideSheet } from '../components/partnerGuide'
@@ -55,7 +57,7 @@ import { goalStore, useContacts, useGoal, useSaveMe, walletStore } from '../lib/
 import { EMERGENCY, sliceOf, splitContribution, useEmergencyState, usePocket, useSliceChoices } from '../lib/emergency'
 import { PocketSheet } from '../components/pocket'
 import { AddContact, SaveTogetherLink } from '../components/contacts'
-import { EditInviteSheet } from '../components/editInvite'
+import { EditInviteSheet, RelationshipPicker } from '../components/editInvite'
 import { ApiError } from '../lib/api'
 import { removePartner, resendPartnerInvite, editPartnerInvite, withdrawAllAndClose, askPartners, cancelSaveMe, type SaveMeStatus, contributeToGoal, errorText, invitePartner, refreshGoal, refreshSaveMe, saveMeRequest, updateGoalSettings, withdrawFromGoal, makeGoalInterestFree, setGoalSlice } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
@@ -284,7 +286,7 @@ export function GoalDetail() {
                   <Avatar initials={p.initials} size={38} />
                   <div className="min-w-0 flex-1">
                     <p className="text-[15px] font-semibold text-ink">{p.name}</p>
-                    <p className="text-[12.5px] text-muted">Supporter · can help through Save Me</p>
+                    <p className="text-[12.5px] text-muted">{p.relationship ? `${RELATIONSHIPS[p.relationship]} · supporter` : 'Supporter · can help through Save Me'}</p>
                     {p.id && !pending && (
                       <div className="mt-[6px] flex items-center gap-4 text-[13px] font-semibold">
                         <button type="button" onClick={() => setRemoving(p)} className="text-muted active:text-[#c23a3a]">
@@ -485,7 +487,7 @@ function PendingPartnerSheet({ goal, partner, onClose, onToast }: { goal: Goal; 
             {busy === 'resend' ? 'Sending…' : 'Send the invite again'}
           </PrimaryButton>
           <button type="button" disabled={!!busy} onClick={() => setEditing(true)} className="h-[46px] w-full rounded-full text-[15px] font-semibold text-ada disabled:opacity-60">
-            Edit name, number or role
+            Edit name, number or relationship
           </button>
           <button type="button" disabled={!!busy} onClick={() => void run('cancel')} className="h-[46px] w-full rounded-full text-[15px] font-semibold text-[#c23a3a] disabled:opacity-60">
             {busy === 'cancel' ? 'Cancelling…' : 'Cancel invite'}
@@ -497,6 +499,7 @@ function PendingPartnerSheet({ goal, partner, onClose, onToast }: { goal: Goal; 
         title="Edit invite"
         initialName={p?.name ?? ''}
         initialRole={p?.role}
+        initialRelationship={p?.relationship}
         onSave={async (patch) => {
           await editPartnerInvite(goal.id, p!.id!, patch)
           onClose()
@@ -966,10 +969,12 @@ function AddPartnerSheet({ open, goal, onClose, onToast }: { open: boolean; goal
   const taken = new Set((goal.partners ?? []).map((p) => p.name))
   const options = contacts.filter((c) => !taken.has(firstName(c.name)))
   const person = contacts.find((c) => c.phone === who)
+  const [relationship, setRelationship] = useState<Relationship | undefined>()
   const close = () => {
     onClose()
     setTimeout(() => {
       setWho('')
+      setRelationship(undefined)
     }, 300)
   }
   const [busy, setBusy] = useState(false)
@@ -979,7 +984,7 @@ function AddPartnerSheet({ open, goal, onClose, onToast }: { open: boolean; goal
     const name = firstName(person.name)
     setBusy(true)
     try {
-      await invitePartner(goal.id, person, 'supporter')
+      await invitePartner(goal.id, person, 'supporter', relationship)
     } catch (e) {
       onToast(errorText(e))
       setBusy(false)
@@ -1016,6 +1021,7 @@ function AddPartnerSheet({ open, goal, onClose, onToast }: { open: boolean; goal
       )}
       <AddContact key={open && options.length === 0 ? 'first' : 'more'} defaultOpen={options.length === 0} action="Choose" fromPhone onAdd={(c) => setWho(c.phone)} />
       {person && <p className="mt-4 text-[13px] leading-snug text-muted">{firstName(person.name)} will follow your progress, cheer you on and can help through Save Me.</p>}
+      {person && <RelationshipPicker value={relationship} onChange={setRelationship} name={firstName(person.name)} />}
       <SaveTogetherLink />
       <div className="mt-5">
         <PrimaryButton disabled={!person || busy} onClick={() => void send()}>
