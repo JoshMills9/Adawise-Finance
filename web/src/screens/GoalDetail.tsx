@@ -350,6 +350,7 @@ export function GoalDetail() {
         title="Add money"
         to={goal.name}
         suggestions={[...new Set([suggested, 50, 100, 200])]}
+        max={goal.remaining}
         run={(amt) => contributeToGoal(goal.id, amt)}
         onClose={() => setSheet(null)}
         onDone={(amt) => {

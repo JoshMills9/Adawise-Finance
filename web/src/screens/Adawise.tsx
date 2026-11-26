@@ -322,7 +322,8 @@ export function Adawise() {
         mode="deposit"
         title="Confirm payment"
         to={paying?.name ?? ''}
-        fixedAmount={paying?.nextContribution?.amount}
+        // Never more than the goal still needs (the server would only take that much anyway)
+        fixedAmount={paying?.nextContribution ? Math.min(paying.nextContribution.amount, paying.remaining ?? Infinity) || undefined : undefined}
         run={(amt) => contributeToGoal(paying!.id, amt)}
         onClose={() => setPaying(null)}
         onDone={(amt) => {

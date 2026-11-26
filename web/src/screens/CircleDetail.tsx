@@ -302,6 +302,7 @@ export function CircleDetail() {
         title="Add to your circle savings"
         to={circle.name}
         suggestions={[...new Set([perPeriod, 50, 100])]}
+        max={me ? Math.max(0, Math.round((circle.targetPerMember - me.saved) * 100) / 100) : undefined}
         run={(amt) => contributeToCircle(circle, amt)}
         onClose={() => setAdding(false)}
         onDone={(amt) => {

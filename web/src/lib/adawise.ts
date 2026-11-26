@@ -41,6 +41,8 @@ export type ApiGoal = {
   balance: string
   status?: 'active' | 'completed' | 'closed'
   percent_of_target?: string
+  /** Still needed to reach the target; null for flexible goals outside a circle (no cap) */
+  remaining_to_target?: string | null
   completed_at?: string | null
   reached_on?: string | null
   can_contribute?: boolean
@@ -141,6 +143,12 @@ export function toGoal(g: ApiGoal, prev?: Goal): Goal {
         ? undefined
         : { contribute: g.can_contribute ?? true, withdraw: g.can_withdraw ?? true, saveMe: g.can_save_me ?? true },
     percent: g.percent_of_target !== undefined ? fromMoney(g.percent_of_target) : undefined,
+    remaining:
+      g.remaining_to_target != null
+        ? fromMoney(g.remaining_to_target)
+        : g.remaining_to_target === undefined && g.type !== 'flexible'
+          ? Math.max(0, fromMoney(g.target) - fromMoney(g.balance))
+          : undefined,
     lock: g.lock_state ? { locked: g.lock_state.locked, message: g.lock_state.message } : undefined,
     earnsInterest: g.earns_interest ?? prev?.earnsInterest ?? true,
     slicePercent: g.safety_slice_percent ?? prev?.slicePercent,
@@ -767,8 +775,9 @@ export async function withdrawFromCircle(circle: Circle, amount: number) {
 /** Adding money to a circle pays into your own goal in it */
 export async function contributeToCircle(circle: Circle, amount: number) {
   if (!circle.myGoalId) throw new ApiError("Your goal in this circle isn't ready yet. Try again in a moment.", 400)
-  await contributeToGoal(circle.myGoalId, amount)
+  const taken = await contributeToGoal(circle.myGoalId, amount)
   await refreshCircle(circle.id)
+  return taken
 }
 
 /* ---------- money movement (MoMo approval is simulated by the backend's provider) ---------- */
@@ -852,12 +861,21 @@ export async function withdrawFromGoal(goalId: string, amount: number) {
   await Promise.all([refreshGoal(goalId), refreshWallet()])
 }
 
-/** MoMo → goal (also used for scheduled contributions and a new goal's first deposit) */
-export async function contributeToGoal(goalId: string, amount: number) {
-  const res = await api.post<PaymentAttempt | unknown>(`/goals/${goalId}/contributions/`, { amount: toMoney(amount), source: 'momo' }, { idempotent: true })
-  if (isAttempt(res)) await waitForPayment(res)
+type ContributionResult = { amount?: string; capped?: boolean; requested_amount?: string; payment_attempt?: PaymentAttempt }
+
+/**
+ * MoMo → goal (also used for scheduled contributions and a new goal's first deposit).
+ * Locked goals and circles only take what's left to reach the target: the server caps the amount,
+ * so this returns what was actually saved.
+ */
+export async function contributeToGoal(goalId: string, amount: number): Promise<number> {
+  const res = await api.post<ContributionResult>(`/goals/${goalId}/contributions/`, { amount: toMoney(amount), source: 'momo' }, { idempotent: true })
+  const attempt = isAttempt(res) ? res : isAttempt(res?.payment_attempt) ? res.payment_attempt : null
+  if (attempt) await waitForPayment(attempt)
+  const taken = fromMoney(attempt?.amount ?? res?.amount) || amount
   // The server may have moved a safety slice from the goal into the pocket
   await Promise.all([refreshGoal(goalId), refreshWallet(), refreshPocket().catch(() => undefined)])
+  return res?.capped || taken < amount ? taken : amount
 }
 
 /* ---------- withdrawal PIN (set and checked by the server) ---------- */

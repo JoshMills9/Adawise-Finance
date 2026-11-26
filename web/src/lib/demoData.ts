@@ -65,6 +65,8 @@ export type Goal = {
   can?: { contribute: boolean; withdraw: boolean; saveMe: boolean }
   /** Percent of target from the API (`percent_of_target`), frozen at 100 once completed */
   percent?: number
+  /** Most it takes now (`remaining_to_target`); undefined = no cap (flexible goals outside a circle) */
+  remaining?: number
   activity?: Activity[]
   /** Milestone progress reported by the API (overrides the local maths when present) */
   milestones?: { months: number; interest: number; earned: number[] }

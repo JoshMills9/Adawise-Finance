@@ -546,7 +546,8 @@ export function MoneySheet({
     }
     let live = true
     pay(amount, pin ?? undefined).then(
-      () => live && done.current(amount),
+      // A payment may return what actually moved (a goal near its target takes only what's left)
+      (r) => live && done.current(typeof r === 'number' && r > 0 ? r : amount),
       (e: unknown) => {
         if (!live) return
         if (isPinError(e)) setPin(null)
@@ -562,6 +563,8 @@ export function MoneySheet({
 
   const withdraw = mode === 'withdraw'
   const tooMuch = max !== undefined && amount > max
+  // Quick amounts above the limit are swapped for the limit itself
+  const shownSuggestions = max === undefined ? suggestions : [...new Set(suggestions.map((n) => Math.min(n, max)))].filter((n) => n > 0)
 
   return (
     <Sheet open={open} onClose={stage === 'processing' ? undefined : onClose} label={title}>
@@ -580,14 +583,24 @@ export function MoneySheet({
               value={value}
               onChange={(e) => setValue(cleanAmount(e.target.value))}
               error={tooMuch}
-              hint={tooMuch ? `You can ${withdraw ? 'withdraw' : 'add'} up to ${ghs(max!)}` : max !== undefined ? `Available: ${ghs(max)}` : undefined}
+              hint={
+                tooMuch
+                  ? withdraw
+                    ? `You can withdraw up to ${ghs(max!)}`
+                    : `Only ${ghs(max!)} left to reach the target`
+                  : max !== undefined
+                    ? withdraw
+                      ? `Available: ${ghs(max)}`
+                      : `${ghs(max)} left to reach the target`
+                    : undefined
+              }
             />
           </div>
-          {suggestions.length > 0 && (
+          {shownSuggestions.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {suggestions.map((n) => (
+              {shownSuggestions.map((n) => (
                 <Chip key={n} selected={amountOf(value) === n} onClick={() => setValue(String(n))}>
-                  {ghs(n, 0)}
+                  {ghs(n, Number.isInteger(n) ? 0 : 2)}
                 </Chip>
               ))}
             </div>
