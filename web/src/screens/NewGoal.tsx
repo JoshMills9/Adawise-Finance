@@ -10,6 +10,7 @@ import { PocketCapPicker } from '../components/pocket'
 import { useToast } from '../components/ui'
 import { contributeToGoal, createGoal, errorText, invitePartner, setPocketBuffer } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
+import { onboarding } from '../lib/onboarding'
 import { Glyph } from '../components/goalIcons'
 import { AddContact, SaveTogetherLink } from '../components/contacts'
 import { prefsStore, useContacts, usePrefs } from '../lib/goalStore'
@@ -250,6 +251,7 @@ export function NewGoal() {
         run={async (amt) => {
           const g = await createOnServer()
           await contributeToGoal(g.id, amt)
+          onboarding.markDone()
         }}
         onCancel={() => setPaying(false)}
         onApproved={() => {

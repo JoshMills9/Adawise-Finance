@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { MIN_FIRST_DEPOSIT, onboarding } from '../lib/onboarding'
 import { useNavigate } from 'react-router-dom'
 import { useToast } from '../components/ui'
 import {
@@ -190,6 +191,24 @@ export function Adawise() {
                 </span>
               </span>
               <Progress value={(pocket.balance / pocket.cap) * 100} className="mt-3" />
+            </button>
+          </section>
+        )}
+
+        {/* ---- Invited supporters who skipped getting started: nudge them to start their own goal.
+             Keyed on the onboarding record, not the goal list, which is empty until it loads ---- */}
+        {!onboarding.isDone() && (
+          <section className="px-4 pt-4">
+            <button
+              type="button"
+              onClick={() => navigate('/adawise/start')}
+              className="ada-card-gradient flex w-full items-center gap-3 rounded-[16px] px-4 py-4 text-left text-white active:brightness-110"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-bold">Start your own goal</span>
+                <span className="block text-[13px] text-white/75">Set one up in under a minute, from {ghs(MIN_FIRST_DEPOSIT, 0)}</span>
+              </span>
+              <ChevronRight size={18} className="shrink-0" />
             </button>
           </section>
         )}

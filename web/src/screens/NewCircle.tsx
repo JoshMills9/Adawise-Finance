@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { onboarding } from '../lib/onboarding'
 import { AnimatePresence, motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -318,6 +319,7 @@ export function NewCircle() {
         run={async (amt) => {
           const c = await createOnServer()
           await contributeToCircle(c, amt)
+          onboarding.markDone()
         }}
         onCancel={() => {
           setPaying(false)

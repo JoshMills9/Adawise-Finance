@@ -24,12 +24,14 @@ import { EmergencyWithdraw } from './screens/Emergency'
 import { AdawiseLogin, AdawiseTerms, AdawiseWelcome } from './screens/AdawiseIntro'
 import { auth, UNAUTHORIZED_EVENT } from './lib/api'
 import { session } from './lib/session'
+import { OnboardingGate } from './components/onboardingGate'
+import { StartSaving } from './screens/StartSaving'
 
-/** Adawise screens need the terms accepted and an Adawise session */
+/** Adawise screens need the terms accepted, an Adawise session and a funded goal (or circle) */
 function Ada({ children }: { children: ReactNode }) {
   if (!session.hasAcceptedAdawiseTerms()) return <Navigate to="/adawise/welcome" replace />
   if (!auth.isSignedIn()) return <Navigate to="/adawise/login" replace />
-  return children
+  return <OnboardingGate>{children}</OnboardingGate>
 }
 
 export function App() {
@@ -68,6 +70,7 @@ export function App() {
             <Route path="/adawise/terms" element={<AdawiseTerms />} />
             <Route path="/adawise/login" element={<AdawiseLogin />} />
             <Route path="/adawise" element={<Ada><Adawise /></Ada>} />
+            <Route path="/adawise/start" element={<Ada><StartSaving /></Ada>} />
             <Route path="/adawise/new-goal" element={<Ada><NewGoal /></Ada>} />
             <Route path="/adawise/goal/:id" element={<Ada><GoalDetail /></Ada>} />
             <Route path="/adawise/goal/:id/emergency" element={SHOW_EMERGENCY ? <Ada><EmergencyWithdraw /></Ada> : <Navigate to="/adawise" replace />} />
