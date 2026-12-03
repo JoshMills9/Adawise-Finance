@@ -16,7 +16,6 @@ import {
   LockIcon,
   PlusIcon,
   UsersIcon,
-  VaultIcon,
   WalletIcon,
 } from '../components/icons'
 import {
@@ -34,14 +33,13 @@ import {
   SHOW_EMERGENCY,
 } from '../lib/demoData'
 import { usePocket } from '../lib/emergency'
-import { PocketSheet } from '../components/pocket'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
 import { CircleInvites } from '../components/circleInvites'
-import { ACTIVITY_LIMIT, EmptyState, HeartIcon, MoneySheet, Progress, Radio, Sheet, PrimaryButton, ShowAllToggle } from '../components/ada'
+import { EmptyState, MoneySheet, Progress, Radio, Sheet, PrimaryButton } from '../components/ada'
 import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
 import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
-import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet, type WalletEntry } from "../lib/goalStore"
+import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet } from "../lib/goalStore"
 
 const ADA_DARK = '#12212F'
 
@@ -50,7 +48,7 @@ type Icon = ComponentType<{ size?: number }>
 /** The swipeable highlight cards (Save Me left, fixed deposits, WiseBadges, circles) */
 const SHOW_HIGHLIGHTS = false
 
-/** Adawise home tab: wallet card (Save / Withdraw) → quick actions → next contributions → recent activity */
+/** Adawise home tab: wallet card (Save / Withdraw) → quick actions → next contributions */
 export function Adawise() {
   useThemeColor(ADA_DARK)
   const navigate = useNavigate()
@@ -68,11 +66,9 @@ export function Adawise() {
   const pocket = usePocket()
   // The pocket is its own account on the server: it isn't part of the wallet balance
   const pocketHeld = SHOW_EMERGENCY ? pocket.balance : 0
-  const [pocketOpen, setPocketOpen] = useState(false)
   const [paying, setPaying] = useState<Goal | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const [source, setSource] = useState<WithdrawSource | null>(null)
-  const [showAllActivity, setShowAllActivity] = useState(false)
   const computed = totals(goals)
   // The API's home totals (wallet included) win; until they load, work them out from the goals + wallet
   const total = wallet.summary?.total ?? computed.total + wallet.balance
@@ -81,9 +77,6 @@ export function Adawise() {
   const canWithdraw = available > 0 || pocketHeld > 0
   const [depositing, setDepositing] = useState(false)
   const money = (n: number) => (hidden ? 'GHS ****' : ghs(n))
-  const activity = recentActivity(goals, wallet.activity)
-  const shownActivity = showAllActivity ? activity : activity.slice(0, ACTIVITY_LIMIT)
-
   useEffect(() => {
     refreshAdawise().catch((e) => toast(errorText(e)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -170,31 +163,6 @@ export function Adawise() {
           </div>
         </section>
 
-        {/* ---- Emergency pocket (filled by safety slices) ---- */}
-        {SHOW_EMERGENCY && (
-          <section className="px-4 pt-4">
-            <button
-              type="button"
-              onClick={() => setPocketOpen(true)}
-              className="w-full rounded-[16px] bg-white px-4 py-[14px] text-left shadow-[0_2px_12px_rgba(0,0,0,0.06)] active:bg-[#f7f9f9]"
-            >
-              <span className="flex items-center gap-3">
-                <span className="text-ada-dark">
-                  <LifebuoyIcon size={22} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold text-ada-dark">Emergency pocket</span>
-                  <span className="block text-[12.5px] text-muted">{pocket.full ? 'At your limit. Payments now go 100% to your goals' : 'Fills from your safety slices'}</span>
-                </span>
-                <span className="shrink-0 text-[14.5px] font-bold text-ink">
-                  {money(pocket.balance)} <span className="text-[12px] font-medium text-muted">/ {ghs(pocket.cap, 0)}</span>
-                </span>
-              </span>
-              <Progress value={(pocket.balance / pocket.cap) * 100} className="mt-3" />
-            </button>
-          </section>
-        )}
-
         {/* ---- Invited supporters who skipped getting started: nudge them to start their own goal.
              Keyed on the onboarding record, not the goal list, which is empty until it loads ---- */}
         {!onboarding.isDone() && (
@@ -214,7 +182,7 @@ export function Adawise() {
         )}
 
         {/* ---- Quick actions ---- */}
-        <section className={`grid grid-cols-2 gap-3 px-4 ${SHOW_EMERGENCY ? 'pt-3' : 'pt-4'}`}>
+        <section className="grid grid-cols-2 gap-3 px-4 pt-4">
           <QuickAction icon={FlagIcon} title="Create goal" subtitle="On your own" onClick={() => navigate("/adawise/new-goal")} />
           <QuickAction icon={UsersIcon} title="Create circle" subtitle="With others" onClick={() => navigate("/adawise/new-circle")} />
         </section>
@@ -293,27 +261,6 @@ export function Adawise() {
           )}
         </section>
 
-        {/* ---- Recent activity (all goals + Adawise wallet), expandable ---- */}
-        <div className="mt-6 flex items-center justify-between px-4 pb-3">
-          <h2 className="text-[19px] font-bold text-ink">Recent activity</h2>
-        </div>
-        <section className="mx-4 overflow-hidden rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
-          <div className="divide-y divide-[#eef0f1]">
-            {shownActivity.map((a) => (
-              <ActivityItem key={a.id} item={a} money={money} onOpen={a.goalId ? () => navigate(`/adawise/goal/${a.goalId}`) : undefined} />
-            ))}
-            {activity.length === 0 && (
-              <EmptyState
-                compact
-                icon={<WalletIcon size={24} />}
-                title="No activity yet"
-                text="Deposits, savings and withdrawals will show up here."
-                action={{ label: 'Make a deposit', onClick: () => setDepositing(true) }}
-              />
-            )}
-          </div>
-          <ShowAllToggle count={activity.length} open={showAllActivity} onToggle={() => setShowAllActivity((v) => !v)} />
-        </section>
 
       </main>
       {/* Pay a scheduled contribution right here: straight to payment approval */}
@@ -369,16 +316,6 @@ export function Adawise() {
           setSource(null)
         }}
       />
-      {SHOW_EMERGENCY && (
-        <PocketSheet
-          open={pocketOpen}
-          onClose={() => setPocketOpen(false)}
-          onWithdraw={() => {
-            setPocketOpen(false)
-            setSource({ kind: 'pocket', amount: pocket.balance })
-          }}
-        />
-      )}
       <AdaTabBar />
       {toastNode}
     </div>
@@ -692,51 +629,3 @@ function WithdrawSourceSheet({
   )
 }
 
-/* ---------- recent activity ---------- */
-
-
-type FeedItem = { id: string; date: string; title: string; sub: string; amount: number; sign: 1 | -1; icon: ReactNode; goalId?: string }
-
-const FEED: Record<WalletEntry['kind'], { title: string; sign: 1 | -1; icon: ReactNode }> = {
-  deposit: { title: 'Deposit', sign: 1, icon: <PlusIcon size={18} /> },
-  withdrawal: { title: 'Withdrawal', sign: -1, icon: <CashOutIcon size={18} /> },
-  rescue: { title: 'Save Me rescue', sign: 1, icon: <HeartIcon size={18} /> },
-  interest: { title: 'Milestone interest', sign: 1, icon: <VaultIcon size={18} /> },
-  credit: { title: 'Save Me loan', sign: 1, icon: <WalletIcon size={18} /> },
-  repayment: { title: 'Loan repayment', sign: -1, icon: <VaultIcon size={18} /> },
-}
-
-/** The Adawise wallet's transactions (every goal movement passes through it), newest first */
-function recentActivity(goals: Goal[], walletActivity: WalletEntry[]): FeedItem[] {
-  const nameOf = (id?: string) => (id ? goals.find((g) => g.id === id)?.name : undefined)
-  return walletActivity
-    .map((w) => {
-      const k = FEED[w.kind]
-      const goal = nameOf(w.goalId)
-      let sub = goal ?? 'Adawise wallet'
-      if (w.kind === 'deposit') sub = goal ? (w.source === 'wallet' ? `${goal} · from Available` : goal) : w.fromPocket ? 'Emergency pocket · to Available' : 'From MoMo · to Available'
-      else if (w.kind === 'withdrawal') sub = goal ? (w.to === 'wallet' ? `${goal} · to Available` : goal) : w.fromPocket ? 'Emergency pocket · to MoMo' : 'Adawise wallet · to MoMo'
-      else if (w.kind === 'credit') sub = `${goal ?? 'Adawise wallet'} · to Available`
-      return { id: w.id, date: w.date, title: k.title, sub, amount: w.amount, sign: k.sign, icon: k.icon, goalId: w.goalId }
-    })
-    .sort((a, b) => b.date.localeCompare(a.date))
-}
-
-function ActivityItem({ item: a, money, onOpen }: { item: FeedItem; money: (n: number) => string; onOpen?: () => void }) {
-  const out = a.sign < 0
-  return (
-    <button type="button" onClick={onOpen} disabled={!onOpen} className="flex w-full items-center gap-3 px-[14px] py-[12px] text-left active:bg-[#f7f9f9] disabled:active:bg-transparent">
-      <span className="grid size-[38px] shrink-0 place-items-center rounded-full bg-surface text-ink">{a.icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14.5px] font-semibold text-ada-dark">{a.title}</span>
-        <span className="block truncate text-[12.5px] text-muted">
-          {a.sub} · {shortDate(a.date)}
-        </span>
-      </span>
-      <span className={`shrink-0 text-[14.5px] font-bold ${out ? 'text-[#b93535]' : 'text-ada-dark'}`}>
-        {out ? '−' : '+'}
-        {money(a.amount)}
-      </span>
-    </button>
-  )
-}

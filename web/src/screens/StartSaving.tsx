@@ -25,7 +25,7 @@ const PRESETS: Preset[] = [
   { key: 'hostel', label: 'Hostel', name: 'Hostel', icon: 'home', target: 1500, type: 'time-locked' },
   { key: 'gadget', label: 'Phone or laptop', name: 'New laptop', icon: 'laptop', target: 3000, type: 'goal-locked' },
   { key: 'business', label: 'Business', name: 'Business', icon: 'business', target: 2000, type: 'goal-locked' },
-  { key: 'emergency', label: 'Emergency fund', name: 'Emergency fund', icon: 'medical', target: 1000, type: 'flexible' },
+  { key: 'rent', label: 'Rent', name: 'Rent', icon: 'home', target: 10000, type: 'goal-locked' },
   { key: 'other', label: 'Something else', name: '', icon: 'target', target: 0, type: 'flexible' },
 ]
 

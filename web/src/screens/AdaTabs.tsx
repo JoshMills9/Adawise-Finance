@@ -1,13 +1,16 @@
 // Adawise bottom tabs (Home, Goals, Circles, Profile) and the Goals, Circles and Profile tab screens.
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ADA_DARK, Chip, DEMO_NAME, DEMO_WALLET, EmptyState, ToggleRow, card } from '../components/ada'
+import { ADA_DARK, Chip, DEMO_NAME, DEMO_WALLET, EmptyState, MoneySheet, ToggleRow, card } from '../components/ada'
 import { useToast } from '../components/ui'
 import { ChevronRight, FlagIcon, HomeIcon, PlusIcon, ProfileIcon, SearchIcon, UsersIcon } from '../components/icons'
-import { GOAL_TYPE_LABEL, SHOW_PARTNER_SIDE, SHOW_SAVE_ME_LOAN, SHOW_SUPPORTING, creditLeft, circleProgress, ghs, totals, type Frequency, type GoalType } from '../lib/demoData'
+import { GOAL_TYPE_LABEL, SHOW_EMERGENCY, SHOW_PARTNER_SIDE, SHOW_SAVE_ME_LOAN, SHOW_SUPPORTING, creditLeft, circleProgress, ghs, totals, type Frequency, type GoalType } from '../lib/demoData'
 import { signOutAdawise, useBadges, useCircles, useGoals, usePrefs, useProfile, useRequests, useSaveMe, useSupporting, useUnreadCount, useWallet } from '../lib/goalStore'
 import { auth } from '../lib/api'
-import { errorText, refreshAdawise, setInterestFree } from '../lib/adawise'
+import { errorText, refreshAdawise, setInterestFree, withdrawFromPocket } from '../lib/adawise'
+import { usePocket } from '../lib/emergency'
+import { EmergencyPocketCard } from '../components/EmergencyPocketCard'
+import { PocketSheet } from '../components/pocket'
 import { useThemeColor } from '../lib/useThemeColor'
 import { CircleCard, GoalCard, SupportedCard } from './Adawise'
 
@@ -296,8 +299,11 @@ export function ProfileTab() {
   const earnedBadges = badges.filter((b) => b.earned).length
   const profile = useProfile()
   const { summary: walletSummary, balance: walletBalance } = useWallet()
+  const pocket = usePocket()
   const prefs = usePrefs()
   const [toast, toastNode] = useToast()
+  const [pocketOpen, setPocketOpen] = useState(false)
+  const [pocketWithdrawing, setPocketWithdrawing] = useState(false)
   const name = profile?.name || auth.user()?.name || DEMO_NAME
   // Home's total is re-read after every money move; the profile's only when the app refreshes (same number per the API)
   const total = walletSummary?.total ?? profile?.totalSaved ?? totals(goals).total + walletBalance
@@ -329,6 +335,12 @@ export function ProfileTab() {
         <Stat label="Goals" value={String(goals.length)} />
         <Stat label="Circles" value={String(circles.length)} />
       </section>
+
+      {SHOW_EMERGENCY && (
+        <section className="mx-4 mt-4">
+          <EmergencyPocketCard onClick={() => setPocketOpen(true)} />
+        </section>
+      )}
 
       <section className="mx-4 mt-4 divide-y divide-[#eef0f1] overflow-hidden rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
         <Row label="WiseBadges" note={`${earnedBadges} of ${badges.length} earned`} onClick={() => navigate('/adawise/badges')} />
@@ -366,6 +378,31 @@ export function ProfileTab() {
           }}
         />
       </section>
+      {SHOW_EMERGENCY && (
+        <>
+          <PocketSheet
+            open={pocketOpen}
+            onClose={() => setPocketOpen(false)}
+            onWithdraw={() => {
+              setPocketOpen(false)
+              setPocketWithdrawing(true)
+            }}
+          />
+          <MoneySheet
+            open={pocketWithdrawing}
+            mode="withdraw"
+            title="Withdraw"
+            to="Emergency pocket"
+            max={pocket.balance}
+            run={(amt, pin) => withdrawFromPocket(amt, pin)}
+            onClose={() => setPocketWithdrawing(false)}
+            onDone={(amt) => {
+              toast(`${ghs(amt)} sent to your MoMo wallet`)
+              setPocketWithdrawing(false)
+            }}
+          />
+        </>
+      )}
       {toastNode}
     </TabScreen>
   )

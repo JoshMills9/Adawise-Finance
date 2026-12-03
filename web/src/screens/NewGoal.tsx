@@ -64,7 +64,6 @@ const SUGGESTIONS = [
   { icon: 'laptop', name: 'Laptop' },
   { icon: 'home', name: 'Rent' },
   { icon: 'school', name: 'School fees' },
-  { icon: 'medical', name: 'Emergency' },
   { icon: 'business', name: 'Business' },
   { icon: 'travel', name: 'Travel' },
 ]
