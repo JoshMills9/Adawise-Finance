@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { MIN_FIRST_DEPOSIT, onboarding } from '../lib/onboarding'
 import { useNavigate } from 'react-router-dom'
 import { useToast } from '../components/ui'
@@ -36,14 +36,14 @@ import { usePocket } from '../lib/emergency'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
 import { CircleInvites } from '../components/circleInvites'
-import { EmptyState, MoneySheet, Progress, Radio, Sheet, PrimaryButton } from '../components/ada'
+import { MoneySheet, Progress, Radio, Sheet, PrimaryButton } from '../components/ada'
 import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
 import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
 import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet } from "../lib/goalStore"
 
 const ADA_DARK = '#12212F'
 
-type Icon = ComponentType<{ size?: number }>
+type Icon = ComponentType<{ size?: number; style?: CSSProperties }>
 /** Max items per list on the Adawise home; the arrows open the full lists */
 /** The swipeable highlight cards (Save Me left, fixed deposits, WiseBadges, circles) */
 const SHOW_HIGHLIGHTS = false
@@ -83,151 +83,182 @@ export function Adawise() {
   }, [])
 
   return (
-    <div className="font-ada relative flex h-full flex-col bg-[#f4f6f7]">
-      <main className={`min-h-0 flex-1 overflow-y-auto ${TAB_BAR_SPACE}`}>
-        {/* ---- Header + wallet, laid out like the MoMo home but in Adawise navy ---- */}
-        <section className="relative">
-          <div
-            className="ada-card-gradient absolute inset-x-0 top-0 h-[calc(232px+env(safe-area-inset-top))]"
-            style={{ borderBottomLeftRadius: '50% 22px', borderBottomRightRadius: '50% 22px' }}
-          />
-
-          <div className="relative flex items-center justify-between px-[14px] pt-[calc(env(safe-area-inset-top)+10px)]">
-            <span className="grid size-11 place-items-center">
-              <img src="/brand/adawise-logo.png" alt="Adawise" width={38} height={38} className="size-[38px] object-contain brightness-0 invert" />
+    <div className={`font-ada home-adawise bg-[#f4f6f7] ${TAB_BAR_SPACE}`}>
+      {/* ---- Section 1: header + wallet card ---- */}
+      <section>
+        {/* Dark header: 156px bottom padding leaves room for the wallet card to overlap the navy curve */}
+        <div
+          className="ada-card-gradient px-[20px]"
+          style={{
+            paddingTop: 'calc(env(safe-area-inset-top) + 20px)',
+            paddingBottom: 156,
+            borderBottomLeftRadius: 26,
+            borderBottomRightRadius: 26,
+          }}
+        >
+          <div className="flex w-full items-center justify-between">
+            <span className="grid place-items-center">
+              <img src="/brand/adawise-logo.png" alt="Adawise" width={29} height={29} className="size-[29px] object-contain brightness-0 invert" />
             </span>
-            <h1 className="text-[20px] font-bold tracking-[0.02em] text-white">Adawise</h1>
+            <h1 className="font-bold tracking-[0.02em] text-white" style={{ fontSize: 20 }}>Adawise</h1>
             <button
               type="button"
               aria-label={`Notifications, ${unread} new`}
               onClick={() => navigate('/adawise/notifications')}
               className="relative grid size-11 place-items-center text-white active:opacity-60"
             >
-              <BellIcon size={28} />
+              <BellIcon size={24} />
               {unread > 0 && (
-                <span className="absolute right-[4px] top-[4px] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[10px] font-bold text-ink">
+                <span className="absolute right-[4px] top-[4px] grid h-[19px] min-w-[19px] place-items-center rounded-full bg-white px-1 text-[11px] font-bold text-ink">
                   {unread}
                 </span>
               )}
             </button>
           </div>
+        </div>
 
-          {/* Wallet card (white, like the MoMo wallet) */}
-          <div className="relative mx-4 mt-[22px] overflow-hidden rounded-[14px] bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]">
-            <span className="absolute left-0 top-0 flex items-center gap-1 rounded-br-[8px] bg-ada px-2 py-[3px] text-[11px] font-semibold text-white">
-              <WalletIcon size={12} /> My savings
-            </span>
-            <button
-              type="button"
-              aria-label={hidden ? 'Show amounts' : 'Hide amounts'}
-              onClick={() => setHidden((h) => !h)}
-              className="absolute right-[14px] top-[44px] text-ada-dark active:opacity-60"
+        {/* Wallet card: negative top margin pulls it up to overlap the navy curve */}
+        <div
+          className="relative flex flex-col overflow-hidden rounded-[22px] bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]"
+          style={{ margin: '-140px 18px 0' }}
+        >
+          {/* "My savings" tag */}
+          <span className="absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] bg-ada px-[12px] py-[5px] text-[12.5px] font-semibold text-white">
+            <WalletIcon size={12} /> My savings
+          </span>
+          {/* Eye toggle */}
+          <button
+            type="button"
+            aria-label={hidden ? 'Show amounts' : 'Hide amounts'}
+            onClick={() => setHidden((h) => !h)}
+            className="absolute right-[14px] top-[10px] text-ada-dark active:opacity-60"
+          >
+            {hidden ? <EyeIcon size={22} /> : <EyeOffIcon size={22} />}
+          </button>
+
+          {/* Balance */}
+          <div className="flex flex-col items-center px-[18px]" style={{ paddingTop: 30 }}>
+            <p className="text-muted" style={{ fontSize: 15 }}>Total savings</p>
+            <p
+              className="font-medium text-ada-dark"
+              style={{ fontSize: 36, letterSpacing: '-0.5px', marginTop: 8, marginBottom: 28 }}
             >
-              {hidden ? <EyeIcon size={28} /> : <EyeOffIcon size={28} />}
-            </button>
+              {money(total)}
+            </p>
+          </div>
 
-            <div className="px-4 pb-[12px] pt-[32px] text-center">
-              <p className="text-[13px] text-muted">Total savings</p>
-              <p className="mt-[2px] text-[27px] font-bold text-ada-dark">{money(total)}</p>
+          {/* Locked / Available */}
+          <div className="grid grid-cols-2 pb-[14px]">
+            <div className="text-center">
+              <p className="text-muted" style={{ fontSize: 15 }}>Locked</p>
+              <p className="font-bold text-ada-dark" style={{ fontSize: 20, marginTop: 5 }}>{money(locked)}</p>
             </div>
-            <div className="grid grid-cols-2 pb-[14px]">
-              <div className="text-center">
-                <p className="text-[12.5px] text-muted">Locked</p>
-                <p className="mt-[2px] text-[16px] font-bold text-ada-dark">{money(locked)}</p>
-              </div>
-              <div className="border-l border-[#e6e6e6] text-center">
-                <p className="text-[12.5px] text-muted">Available</p>
-                <p className="mt-[2px] text-[16px] font-bold text-ada-dark">{money(available)}</p>
-              </div>
-            </div>
-            {/* Action row, like the MoMo wallet card (one line tall) */}
-            <div className="grid grid-cols-2 border-t border-[#e6e6e6]">
-              <button
-                type="button"
-                onClick={() => setDepositing(true)}
-                className="flex items-center justify-center gap-2 py-[18px] text-ada active:bg-[#f7f9f9]"
-              >
-                <PlusIcon size={22} />
-                <span className="text-[14px] font-semibold">Deposit</span>
-              </button>
-              <button
-                type="button"
-                disabled={!canWithdraw}
-                onClick={() => setWithdrawing(true)}
-                className="flex items-center justify-center gap-2 border-l border-[#e6e6e6] py-[18px] text-ada active:bg-[#f7f9f9] disabled:text-[#a3adae] disabled:active:bg-transparent"
-              >
-                <CashOutIcon size={22} />
-                <span className="text-[14px] font-semibold">Withdraw</span>
-              </button>
+            <div className="border-l border-[#e6e6e6] text-center">
+              <p className="text-muted" style={{ fontSize: 15 }}>Available</p>
+              <p className="font-bold text-ada-dark" style={{ fontSize: 20, marginTop: 5 }}>{money(available)}</p>
             </div>
           </div>
-        </section>
 
-        {/* ---- Invited supporters who skipped getting started: nudge them to start their own goal.
-             Keyed on the onboarding record, not the goal list, which is empty until it loads ---- */}
-        {!onboarding.isDone() && (
-          <section className="px-4 pt-4">
+          {/* Deposit / Withdraw */}
+          <div className="grid grid-cols-2 border-t border-[#e6e6e6]">
             <button
               type="button"
-              onClick={() => navigate('/adawise/start')}
-              className="ada-card-gradient flex w-full items-center gap-3 rounded-[16px] px-4 py-4 text-left text-white active:brightness-110"
+              onClick={() => setDepositing(true)}
+              className="flex items-center justify-center gap-[8px] text-ada active:bg-[#f7f9f9]"
+              style={{ paddingTop: 22, paddingBottom: 22 }}
             >
-              <span className="min-w-0 flex-1">
-                <span className="block text-[16px] font-bold">Start your own goal</span>
-                <span className="block text-[13px] text-white/75">Set one up in under a minute, from {ghs(MIN_FIRST_DEPOSIT, 0)}</span>
-              </span>
-              <ChevronRight size={18} className="shrink-0" />
+              <PlusIcon size={20} />
+              <span className="font-semibold" style={{ fontSize: 16 }}>Deposit</span>
             </button>
-          </section>
-        )}
+            <button
+              type="button"
+              disabled={!canWithdraw}
+              onClick={() => setWithdrawing(true)}
+              className="flex items-center justify-center gap-[8px] border-l border-[#e6e6e6] text-ada active:bg-[#f7f9f9] disabled:text-[#a3adae] disabled:active:bg-transparent"
+              style={{ paddingTop: 22, paddingBottom: 22 }}
+            >
+              <CashOutIcon size={20} />
+              <span className="font-semibold" style={{ fontSize: 16 }}>Withdraw</span>
+            </button>
+          </div>
+        </div>
+      </section>
 
-        {/* ---- Quick actions ---- */}
-        <section className="grid grid-cols-2 gap-3 px-4 pt-4">
-          <QuickAction icon={FlagIcon} title="Create goal" subtitle="On your own" onClick={() => navigate("/adawise/new-goal")} />
-          <QuickAction icon={UsersIcon} title="Create circle" subtitle="With others" onClick={() => navigate("/adawise/new-circle")} />
+      {/* ---- Invited supporters who skipped getting started: nudge them to start their own goal ---- */}
+      {!onboarding.isDone() && (
+        <section className="px-4 pt-4">
+          <button
+            type="button"
+            onClick={() => navigate('/adawise/start')}
+            className="ada-card-gradient flex w-full items-center gap-3 rounded-[16px] px-4 py-4 text-left text-white active:brightness-110"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-bold">Start your own goal</span>
+              <span className="block text-[13px] text-white/75">Set one up in under a minute, from {ghs(MIN_FIRST_DEPOSIT, 0)}</span>
+            </span>
+            <ChevronRight size={18} className="shrink-0" />
+          </button>
         </section>
+      )}
 
-        {/* ---- Circle invites waiting for an answer ---- */}
-        <CircleInvites />
+      {/* ---- Section 2: Quick actions ---- */}
+      <section>
+        <h2
+          className="font-medium text-ink"
+          style={{ fontSize: 19, margin: '22px 18px 14px' }}
+        >
+          Quick actions
+        </h2>
+        <div
+          className="grid grid-cols-2 px-[18px]"
+          style={{ gap: 12 }}
+        >
+          <QuickTile icon={FlagIcon} title="Create goal" subtitle="Save on your own" tileColor="#0B7F70" onClick={() => navigate('/adawise/new-goal')} />
+          <QuickTile icon={UsersIcon} title="Create circle" subtitle="Save with others" tileColor="#12212f" onClick={() => navigate('/adawise/new-circle')} />
+        </div>
+      </section>
 
-        {/* ---- Requests for you (invites + Save Me asks from people you support) ---- */}
-        {SHOW_PARTNER_SIDE && (
+      {/* ---- Circle invites waiting for an answer ---- */}
+      <CircleInvites />
+
+      {/* ---- Requests for you (invites + Save Me asks from people you support) ---- */}
+      {SHOW_PARTNER_SIDE && (
         <section className="px-4 pt-3">
-            <button
-              type="button"
-              onClick={() => navigate('/adawise/requests')}
-              className={`flex w-full items-center justify-between gap-3 rounded-[16px] px-4 py-[14px] text-left shadow-[0_2px_12px_rgba(0,0,0,0.06)] ${pending.length ? 'bg-white ring-2 ring-ada/40' : 'bg-white'}`}
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="text-ada-dark">
-                  <UsersIcon size={22} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[15px] font-semibold text-ada-dark">Requests for you</span>
-                  <span className="block text-[12.5px] leading-snug text-muted">
-                    {pending.length
-                      ? [
-                          pendingSaveMe && `${pendingSaveMe} Save Me request${pendingSaveMe > 1 ? 's' : ''}`,
-                          pendingInvites && `${pendingInvites} invite${pendingInvites > 1 ? 's' : ''}`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      : 'All caught up'}
-                  </span>
+          <button
+            type="button"
+            onClick={() => navigate('/adawise/requests')}
+            className={`flex w-full items-center justify-between gap-3 rounded-[16px] px-4 py-[14px] text-left shadow-[0_2px_12px_rgba(0,0,0,0.06)] ${pending.length ? 'bg-white ring-2 ring-ada/40' : 'bg-white'}`}
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="text-ada-dark">
+                <UsersIcon size={22} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-semibold text-ada-dark">Requests for you</span>
+                <span className="block text-[12.5px] leading-snug text-muted">
+                  {pending.length
+                    ? [
+                        pendingSaveMe && `${pendingSaveMe} Save Me request${pendingSaveMe > 1 ? 's' : ''}`,
+                        pendingInvites && `${pendingInvites} invite${pendingInvites > 1 ? 's' : ''}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : 'All caught up'}
                 </span>
               </span>
-              <span className="flex shrink-0 items-center gap-2">
-                {pending.length > 0 && <span className="rounded-full bg-ada-soft px-2 py-[2px] text-[12px] font-semibold text-ada-dark">{pending.length} new</span>}
-                <span className="text-dot">
-                  <ChevronRight size={18} />
-                </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {pending.length > 0 && <span className="rounded-full bg-ada-soft px-2 py-[2px] text-[12px] font-semibold text-ada-dark">{pending.length} new</span>}
+              <span className="text-dot">
+                <ChevronRight size={18} />
               </span>
-            </button>
+            </span>
+          </button>
         </section>
-        )}
+      )}
 
-        {/* ---- Highlights (swipe) — hidden for now; set SHOW_HIGHLIGHTS to true to bring back ---- */}
-        {SHOW_HIGHLIGHTS && (
+      {/* ---- Highlights (swipe) — hidden; set SHOW_HIGHLIGHTS to true to restore ---- */}
+      {SHOW_HIGHLIGHTS && (
         <section className="mt-5 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
           <Highlight
             icon={LifebuoyIcon}
@@ -240,29 +271,45 @@ export function Adawise() {
           <Highlight icon={BadgeIcon} image="badges" label="WiseBadges" value={`${badges.filter((b) => b.earned).length} of ${badges.length}`} note="3, 6, 9 & 12-month milestones" tone="from-[#12212f] to-[#33566f]" onClick={() => navigate('/adawise/badges')} />
           <Highlight icon={UsersIcon} image="circles" label="Active circles" value={String(circles.length)} note="Growing" tone="from-[#12212f] to-[#264257]" />
         </section>
-        )}
+      )}
 
-        {/* ---- Next contributions ---- */}
-        <SectionHeader title="Next contributions" onMore={() => navigate('/adawise/contributions')} />
-        {/* Compact list: one row per upcoming payment; tap a row for the goal, Pay to pay it here */}
-        <section className="mx-4 divide-y divide-[#eef0f1] overflow-hidden rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
-          {upcoming(goals)
-            .slice(0, 3)
-            .map((g) => (
-              <ContributionRow key={g.id} goal={g} money={money} onOpen={() => navigate(`/adawise/goal/${g.id}`)} onPay={() => setPaying(g)} />
-            ))}
-          {upcoming(goals).length === 0 && (
-            <EmptyState
-              compact
-              icon={<ClockIcon size={24} />}
-              title="Nothing due"
-              text={goals.length ? 'Goals with a saving plan show their next payment here.' : 'Create a goal with a saving plan and its payments show up here.'}
-            />
-          )}
-        </section>
+      {/* ---- Section 3: Next contributions — single highest-priority row ---- */}
+      <section>
+        {(() => {
+          const topGoal = sortByPriority(upcoming(goals))[0]
+          if (!topGoal) return null
+          return (
+            <>
+              <div
+                className="flex items-center justify-between px-[18px]"
+                style={{ paddingTop: 22, paddingBottom: 14 }}
+              >
+                <h2 className="font-medium text-ink" style={{ fontSize: 19 }}>Next contributions</h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('/adawise/contributions')}
+                  aria-label="View more contributions"
+                  className="flex items-center gap-[3px] py-[13px] pl-3 pr-1 text-muted active:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ada"
+                >
+                  <span style={{ fontSize: 14 }}>View more</span>
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+              <div className="mx-[18px] overflow-hidden rounded-[20px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+                <ContributionRow
+                  goal={topGoal}
+                  money={money}
+                  onOpen={() => navigate(`/adawise/goal/${topGoal.id}`)}
+                  onPay={() => setPaying(topGoal)}
+                />
+              </div>
+            </>
+          )
+        })()}
+      </section>
 
+      <AdaTabBar />
 
-      </main>
       {/* Pay a scheduled contribution right here: straight to payment approval */}
       <MoneySheet
         open={paying !== null}
@@ -316,7 +363,6 @@ export function Adawise() {
           setSource(null)
         }}
       />
-      <AdaTabBar />
       {toastNode}
     </div>
   )
@@ -324,24 +370,35 @@ export function Adawise() {
 
 /* ---------- pieces ---------- */
 
-function QuickAction({ icon: I, title, subtitle, onClick }: { icon: Icon; title: string; subtitle: string; onClick: () => void }) {
+function QuickTile({ icon: I, title, subtitle, tileColor, onClick }: { icon: Icon; title: string; subtitle: string; tileColor: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-3 rounded-[16px] bg-white p-3 text-left shadow-[0_2px_12px_rgba(0,0,0,0.07)] transition active:scale-[0.98] narrow:flex-col narrow:items-start narrow:gap-2"
-    >
-      <span className="relative grid size-[44px] shrink-0 place-items-center rounded-[12px] bg-surface text-ink">
-        <I size={24} />
-        <span className="absolute -bottom-1 -right-1 grid size-[18px] place-items-center rounded-full bg-ink text-white ring-2 ring-white">
-          <PlusIcon size={12} />
+    <div className="relative pt-[12px]" style={{ height: 200 }}>
+      {/* White strip behind tile: 36px tall, inset 14px, top corners 20px */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-[14px] top-0 h-[36px] rounded-t-[20px] border-[0.5px] border-[#dde1e3] bg-white"
+      />
+      <button
+        type="button"
+        onClick={onClick}
+        className="relative z-10 flex h-full w-full flex-col rounded-[24px] text-left transition active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60"
+        style={{ backgroundColor: tileColor, padding: 18 }}
+      >
+        {/* Badge centred in flex:1 wrapper */}
+        <span className="flex flex-1 items-center justify-center">
+          <span
+            className="grid place-items-center rounded-full"
+            style={{ width: 98, height: 98, background: 'rgba(255,255,255,0.20)', color: 'white' }}
+          >
+            <I size={49} />
+          </span>
         </span>
-      </span>
-      <span className="min-w-0">
-        <span className="block text-[15px] font-bold text-ada-dark">{title}</span>
-        <span className="block truncate text-[12px] text-muted">{subtitle}</span>
-      </span>
-    </button>
+        <div className="text-center">
+          <p className="font-medium text-white" style={{ fontSize: 18 }}>{title}</p>
+          <p className="text-white/85" style={{ fontSize: 13.5 }}>{subtitle}</p>
+        </div>
+      </button>
+    </div>
   )
 }
 
@@ -393,16 +450,6 @@ function Highlight({
   )
 }
 
-function SectionHeader({ title, onMore }: { title: string; onMore: () => void }) {
-  return (
-    <div className="mt-6 flex items-center justify-between px-4 pb-3">
-      <h2 className="text-[19px] font-bold text-ink">{title}</h2>
-      <button type="button" aria-label={`See all ${title}`} onClick={onMore} className="text-ink active:opacity-60">
-        <ChevronRight size={22} />
-      </button>
-    </div>
-  )
-}
 
 function Avatar({ initials, ring }: { initials: string; ring?: boolean }) {
   return (
@@ -469,30 +516,46 @@ export function GoalCard({ goal: g, money, onClick }: { goal: Goal; money: (n: n
   )
 }
 
-/** Goals with a next contribution, soonest first */
+/** Goals with a next contribution due */
 export const upcoming = (goals: Goal[]) =>
-  // A completed goal has nothing left to pay
-  goals.filter((g) => g.nextContribution && !g.completed).sort((a, b) => a.nextContribution!.due.localeCompare(b.nextContribution!.due))
+  goals.filter((g) => g.nextContribution && !g.completed)
+
+/** Overdue oldest first, then soonest due date, then largest amount */
+export const sortByPriority = (goals: Goal[]) => {
+  const today = new Date().toISOString().slice(0, 10)
+  return [...goals].sort((a, b) => {
+    const aOver = a.nextContribution!.due < today
+    const bOver = b.nextContribution!.due < today
+    if (aOver !== bOver) return aOver ? -1 : 1
+    const dueDiff = a.nextContribution!.due.localeCompare(b.nextContribution!.due)
+    if (dueDiff !== 0) return dueDiff
+    return b.nextContribution!.amount - a.nextContribution!.amount
+  })
+}
 
 export function ContributionRow({ goal: g, money, onPay, onOpen }: { goal: Goal; money: (n: number) => string; onPay: () => void; onOpen?: () => void }) {
   return (
-    <div className="flex items-center gap-3 px-[14px] py-[12px]">
+    <div className="flex items-center gap-3" style={{ padding: 15 }}>
       {/* Tapping the row opens the goal; Pay stays a separate button */}
       <button type="button" onClick={onOpen} disabled={!onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-70">
-      <span className="grid size-[40px] shrink-0 place-items-center rounded-[12px] bg-surface text-ink">
-        <Glyph name={g.icon} size={20} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-bold text-ada-dark">{g.name}</p>
-        <p className="truncate text-[12.5px] text-muted">
-          <span className="hidden narrow:inline">{money(g.nextContribution!.amount)} · </span>
-          Due {shortDate(g.nextContribution!.due)}
-          <span className="narrow:hidden"> · Personal</span>
-        </p>
-      </div>
-      <p className="shrink-0 text-[15px] font-bold text-ink narrow:hidden">{money(g.nextContribution!.amount)}</p>
+        <span
+          className="shrink-0 grid place-items-center bg-surface text-ink"
+          style={{ width: 48, height: 48, borderRadius: 14 }}
+        >
+          <Glyph name={g.icon} size={23} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-bold text-ada-dark" style={{ fontSize: 16 }}>{g.name}</p>
+          <p className="truncate text-muted" style={{ fontSize: 13 }}>Due {shortDate(g.nextContribution!.due)}</p>
+        </div>
+        <p className="shrink-0 font-bold text-ink" style={{ fontSize: 16 }}>{money(g.nextContribution!.amount)}</p>
       </button>
-      <button type="button" onClick={onPay} className="h-[34px] shrink-0 rounded-full bg-ada px-[14px] text-[13px] font-bold text-white active:brightness-110">
+      <button
+        type="button"
+        onClick={onPay}
+        className="shrink-0 rounded-full bg-ada font-bold text-white active:brightness-110"
+        style={{ fontSize: 14, paddingTop: 10, paddingBottom: 10, paddingLeft: 18, paddingRight: 18 }}
+      >
         Pay
       </button>
     </div>

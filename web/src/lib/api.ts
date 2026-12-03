@@ -1,11 +1,9 @@
 // Adawise backend client: base URL, token auth, error envelope, idempotency keys and payment polling.
 // The MoMo screens stay simulated; only the Adawise section talks to this API.
 
-// Same origin by default (/api/v1 is proxied to the backend by Vite and Vercel). VITE_API_URL can
-// point straight at a backend that allows CORS; a trailing /api/v1 is accepted.
-const BASE = String(import.meta.env.VITE_API_URL ?? '')
-  .replace(/\/+$/, '')
-  .replace(/\/api\/v1$/, '')
+// Defaults to /api/v1/ (same-origin, proxied to the backend). Set VITE_API_BASE_URL to the full
+// backend URL (e.g. https://adawise-momo-backend.onrender.com/api/v1/) to call it directly.
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1/').replace(/\/?$/, '')
 
 const TOKEN_KEY = 'adawise.api.token'
 const USER_KEY = 'adawise.api.user'
@@ -133,7 +131,7 @@ function messageFrom(body: unknown, status: number): { message: string; code?: s
 type Options = { query?: Record<string, string | number | boolean | undefined>; body?: unknown; idempotent?: boolean }
 
 async function request<T>(method: string, path: string, { query, body, idempotent }: Options = {}): Promise<T> {
-  const url = new URL(`${BASE}/api/v1${path}`, window.location.origin)
+  const url = new URL(`${BASE}${path}`, window.location.origin)
   for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v))
 
   const headers: Record<string, string> = { Accept: 'application/json' }

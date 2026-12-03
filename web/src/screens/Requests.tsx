@@ -448,7 +448,6 @@ function SaveMeFlow({ r, onExit }: { r: SaveMeRequest; onExit: () => void }) {
           <SheetRow label="To" value={`${r.from} · ${r.goalName}`} />
           <SheetRow label="From" value={`MoMo wallet ${DEMO_WALLET}`} />
           <SheetRow label="Type" value="Save Me gift" />
-          <SheetRow label="Fee" value="GHS 0.00" />
         </div>
         <Note>After approving, you'll confirm with your Save Me PIN. Demo only: no real money moves.</Note>
       </FlowShell>

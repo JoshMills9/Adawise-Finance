@@ -26,7 +26,7 @@ const PRESETS: Preset[] = [
   { key: 'gadget', label: 'Phone or laptop', name: 'New laptop', icon: 'laptop', target: 3000, type: 'goal-locked' },
   { key: 'business', label: 'Business', name: 'Business', icon: 'business', target: 2000, type: 'goal-locked' },
   { key: 'rent', label: 'Rent', name: 'Rent', icon: 'home', target: 10000, type: 'goal-locked' },
-  { key: 'other', label: 'Something else', name: '', icon: 'target', target: 0, type: 'flexible' },
+  { key: 'other', label: 'Other', name: '', icon: 'target', target: 0, type: 'flexible' },
 ]
 
 const TYPE_RULE: Record<GoalType, string> = {

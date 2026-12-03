@@ -620,7 +620,6 @@ export function MoneySheet({
           <div className="mt-5 divide-y divide-[#eef0f1] rounded-[14px] bg-[#f4f6f7] text-[14px]">
             <SheetRow label={withdraw ? 'From' : 'To'} value={`Adawise · ${to}`} />
             <SheetRow label={withdraw ? 'To' : 'From'} value={`MoMo wallet ${DEMO_WALLET}`} />
-            <SheetRow label="Fee" value="GHS 0.00" />
           </div>
           <p className="mt-3 text-center text-[12.5px] text-muted">
             {withdraw ? "Demo only. No real money moves. You'll confirm with your withdrawal PIN." : 'Demo only. No real money moves and no PIN is needed.'}

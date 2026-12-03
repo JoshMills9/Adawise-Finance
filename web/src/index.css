@@ -107,3 +107,11 @@ button:disabled {
 .momo-gradient {
   background: linear-gradient(180deg, #00547b 0%, #003a5c 100%);
 }
+
+/* Adawise home: normal scrolling page; fixed AdaTabBar sits on top */
+@media (min-width: 480px) {
+  .home-adawise {
+    max-width: 480px;
+    margin-inline: auto;
+  }
+}

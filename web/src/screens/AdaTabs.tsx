@@ -1,20 +1,20 @@
 // Adawise bottom tabs (Home, Goals, Circles, Profile) and the Goals, Circles and Profile tab screens.
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ADA_DARK, Chip, DEMO_NAME, DEMO_WALLET, EmptyState, MoneySheet, ToggleRow, card } from '../components/ada'
+import { ADA_DARK, Chip, DEMO_NAME, DEMO_WALLET, EmptyState, MoneySheet, ToggleRow as _ToggleRow, card } from '../components/ada' // _ToggleRow: kept for hidden interest-free toggle
 import { useToast } from '../components/ui'
-import { ChevronRight, FlagIcon, HomeIcon, PlusIcon, ProfileIcon, SearchIcon, UsersIcon } from '../components/icons'
+import { BellIcon, ChevronRight, FlagIcon, HomeIcon, PlusIcon, ProfileIcon, SearchIcon, UsersIcon } from '../components/icons'
 import { GOAL_TYPE_LABEL, SHOW_EMERGENCY, SHOW_PARTNER_SIDE, SHOW_SAVE_ME_LOAN, SHOW_SUPPORTING, creditLeft, circleProgress, ghs, totals, type Frequency, type GoalType } from '../lib/demoData'
-import { signOutAdawise, useBadges, useCircles, useGoals, usePrefs, useProfile, useRequests, useSaveMe, useSupporting, useUnreadCount, useWallet } from '../lib/goalStore'
+import { signOutAdawise, useBadges, useCircles, useGoals, usePrefs as _usePrefs, useProfile, useRequests, useSaveMe, useSupporting, useUnreadCount, useWallet } from '../lib/goalStore' // _usePrefs: kept for the hidden interest-free toggle
 import { auth } from '../lib/api'
-import { errorText, refreshAdawise, setInterestFree, withdrawFromPocket } from '../lib/adawise'
+import { errorText as _errorText, refreshAdawise, setInterestFree as _setInterestFree, withdrawFromPocket } from '../lib/adawise' // _errorText, _setInterestFree: kept for the hidden interest-free toggle
 import { usePocket } from '../lib/emergency'
 import { EmergencyPocketCard } from '../components/EmergencyPocketCard'
 import { PocketSheet } from '../components/pocket'
 import { useThemeColor } from '../lib/useThemeColor'
-import { CircleCard, GoalCard, SupportedCard } from './Adawise'
+import { CircleCard, GoalCard } from './Adawise'
 
-type Icon = ComponentType<{ size?: number }>
+type Icon = ComponentType<{ size?: number; style?: CSSProperties }>
 
 export const ADA_TABS: { to: string; label: string; icon: Icon }[] = [
   { to: '/adawise', label: 'Home', icon: HomeIcon },
@@ -25,15 +25,15 @@ export const ADA_TABS: { to: string; label: string; icon: Icon }[] = [
 export const isAdaTab = (path: string) => ADA_TABS.some((t) => t.to === path)
 
 /** Space to leave under scrolling content so the tab bar doesn't cover it */
-export const TAB_BAR_SPACE = 'pb-[calc(92px+env(safe-area-inset-bottom))]'
+export const TAB_BAR_SPACE = 'pb-[calc(clamp(66px,9.7dvh,78px)+env(safe-area-inset-bottom))]'
 
-export function AdaTabBar() {
+export function AdaTabBar({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   return (
     <nav
       aria-label="Adawise"
-      className="absolute inset-x-0 bottom-0 z-20 rounded-t-[20px] bg-white pb-[calc(8px+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)]"
+      className={`${inline ? 'shrink-0' : 'fixed inset-x-0 bottom-0'} z-20 rounded-t-[20px] bg-white pb-[calc(clamp(14px,2.8dvh,24px)+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)]`}
     >
       <div className="flex">
         {ADA_TABS.map(({ to, label, icon: I }) => {
@@ -44,11 +44,11 @@ export function AdaTabBar() {
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => !active && navigate(to, { replace: true })}
-              className={`relative flex flex-1 flex-col items-center gap-[4px] pt-[12px] ${active ? 'text-ada-dark' : 'text-[#8a96a0]'}`}
+              className={`relative flex flex-1 flex-col items-center gap-[4px] pt-[clamp(10px,1.6dvh,14px)] ${active ? 'text-ada-dark' : 'text-[#8a96a0]'}`}
             >
               {active && <span className="absolute top-0 h-[3px] w-[28px] rounded-full bg-ada" />}
-              <I size={24} />
-              <span className={`text-[12.5px] ${active ? 'font-bold' : 'font-medium'}`}>{label}</span>
+              <I style={{ width: 'clamp(22px,2.9dvh,25px)', height: 'clamp(22px,2.9dvh,25px)' }} />
+              <span className={active ? 'font-bold' : 'font-medium'} style={{ fontSize: 'clamp(11px,1.4dvh,12px)' }}>{label}</span>
             </button>
           )
         })}
@@ -177,7 +177,6 @@ export function GoalsTab() {
           { id: 'flexible', label: `${GOAL_TYPE_LABEL.flexible} (${count('flexible')})` },
           { id: 'goal-locked', label: `${GOAL_TYPE_LABEL['goal-locked']} (${count('goal-locked')})` },
           { id: 'time-locked', label: `${GOAL_TYPE_LABEL['time-locked']} (${count('time-locked')})` },
-          ...(supportingOn ? [{ id: 'supporting' as const, label: `Supporting (${allSupporting.length})` }] : []),
         ]}
       />
       <div className="flex flex-col gap-3 px-4">
@@ -185,14 +184,7 @@ export function GoalsTab() {
         {showMine && shown.map((g) => (
           <GoalCard key={g.id} goal={g} money={(n) => ghs(n)} onClick={() => navigate(`/adawise/goal/${g.id}`)} />
         ))}
-        {showSupporting && (
-          <>
-            {filter === 'all' && <GroupTitle>Goals you support</GroupTitle>}
-            {supporting.map((s) => (
-              <SupportedCard key={s.id} goal={s} />
-            ))}
-          </>
-        )}
+        {showSupporting}
         {filter === 'supporting' && supporting.length === 0 && (
           <div className={card}>
             <EmptyState icon={<SearchIcon size={28} />} title="No matches" text={`No goals you support match "${q.trim()}".`} />
@@ -300,7 +292,7 @@ export function ProfileTab() {
   const profile = useProfile()
   const { summary: walletSummary, balance: walletBalance } = useWallet()
   const pocket = usePocket()
-  const prefs = usePrefs()
+  // const prefs = usePrefs() — kept for the hidden interest-free savings toggle
   const [toast, toastNode] = useToast()
   const [pocketOpen, setPocketOpen] = useState(false)
   const [pocketWithdrawing, setPocketWithdrawing] = useState(false)
@@ -321,15 +313,29 @@ export function ProfileTab() {
   return (
     <TabScreen>
       <header
-        className="ada-card-gradient shrink-0 px-4 pb-8 pt-[calc(env(safe-area-inset-top)+24px)] text-center text-white"
+        className="ada-card-gradient relative shrink-0 px-4 pb-8 pt-[calc(env(safe-area-inset-top)+24px)] text-center text-white"
         style={{ borderBottomLeftRadius: '50% 22px', borderBottomRightRadius: '50% 22px' }}
       >
+        <button
+          type="button"
+          aria-label={`Notifications, ${unread} new`}
+          onClick={() => navigate('/adawise/notifications')}
+          className="absolute right-2 top-[calc(env(safe-area-inset-top)+6px)] grid size-11 place-items-center text-white active:opacity-60"
+        >
+          <BellIcon size={28} />
+          {unread > 0 && (
+            <span className="absolute right-[4px] top-[4px] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[10px] font-bold text-ink">
+              {unread}
+            </span>
+          )}
+        </button>
         <span className="mx-auto grid size-[72px] place-items-center rounded-full bg-white text-[24px] font-bold text-ada-dark">{initials}</span>
         <h1 className="mt-3 text-[22px] font-bold">{name}</h1>
         <p className="mt-[2px] text-[14px] tracking-[0.04em] text-white/75">MoMo wallet {wallet}</p>
       </header>
 
-      <section className="mx-4 -mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[16px] bg-[#eef0f1] shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+      {/* relative z-10: paints over the header (positioned) so the curve doesn't cover the card */}
+      <section className="relative z-10 mx-4 -mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[16px] bg-[#eef0f1] shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
         <Stat label="Total saved" value={ghs(total, 0)} />
         <Stat label="WiseBadges" value={String(earnedBadges)} onClick={() => navigate('/adawise/badges')} />
         <Stat label="Goals" value={String(goals.length)} />
@@ -351,23 +357,23 @@ export function ProfileTab() {
           </>
         )}
         {SHOW_SAVE_ME_LOAN && <Row label="Save Me loan" note={owedNow > 0 ? `${ghs(owedNow, 0)} to repay` : 'Nothing owed'} onClick={() => navigate('/adawise/loan')} />}
-        <Row label="Next contributions" onClick={() => navigate('/adawise/contributions')} />
-        <Row label="Notifications" note={unread ? `${unread} unread` : undefined} onClick={() => navigate('/adawise/notifications')} />
       </section>
 
       <section className="mx-4 mt-4 divide-y divide-[#eef0f1] overflow-hidden rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
-        <ToggleRow
+        {/* Hidden for now: interest-free savings toggle
+        <_ToggleRow
           title="Interest-free savings"
           desc="New goals won't earn milestone interest. Goals you already have don't change."
-          on={prefs?.interestFree ?? false}
+          on={_prefs?.interestFree ?? false}
           onChange={(v) =>
-            setInterestFree(v).then(
+            _setInterestFree(v).then(
               () => toast(v ? 'New goals will be interest-free' : 'New goals will earn milestone interest'),
-              (e) => toast(errorText(e)),
+              (e) => toast(_errorText(e)),
             )
           }
-          disabled={!prefs}
+          disabled={!_prefs}
         />
+        */}
         <Row label="Save Me" note={`${saveMe.left} of ${saveMe.allowed} left this year`} />
         <Row
           label="Back to MoMo"
