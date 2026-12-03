@@ -33,7 +33,7 @@ export function AdaTabBar({ inline = false }: { inline?: boolean }) {
   return (
     <nav
       aria-label="Adawise"
-      className={`${inline ? 'shrink-0' : 'fixed inset-x-0 bottom-0'} z-20 rounded-t-[20px] bg-white pb-[calc(clamp(14px,2.8dvh,24px)+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)]`}
+      className={`ada-tab-nav ${inline ? 'shrink-0' : 'fixed inset-x-0 bottom-0'} z-20 rounded-t-[20px] bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.08)]`}
     >
       <div className="flex">
         {ADA_TABS.map(({ to, label, icon: I }) => {
@@ -44,11 +44,13 @@ export function AdaTabBar({ inline = false }: { inline?: boolean }) {
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => !active && navigate(to, { replace: true })}
-              className={`relative flex flex-1 flex-col items-center gap-[4px] pt-[clamp(10px,1.6dvh,14px)] ${active ? 'text-ada-dark' : 'text-[#8a96a0]'}`}
+              className={`ada-tab-btn relative flex flex-1 flex-col items-center gap-[4px] ${active ? 'text-ada-dark' : 'text-[#8a96a0]'}`}
             >
               {active && <span className="absolute top-0 h-[3px] w-[28px] rounded-full bg-ada" />}
-              <I style={{ width: 'clamp(22px,2.9dvh,25px)', height: 'clamp(22px,2.9dvh,25px)' }} />
-              <span className={active ? 'font-bold' : 'font-medium'} style={{ fontSize: 'clamp(11px,1.4dvh,12px)' }}>{label}</span>
+              <span className="ada-tab-icon">
+                <I style={{ width: 'clamp(22px,2.9dvh,25px)', height: 'clamp(22px,2.9dvh,25px)' }} />
+              </span>
+              <span className={`ada-tab-lbl ${active ? 'font-bold' : 'font-medium'}`}>{label}</span>
             </button>
           )
         })}

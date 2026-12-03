@@ -115,3 +115,95 @@ button:disabled {
     margin-inline: auto;
   }
 }
+
+/* ---- Adawise home: element defaults (moved from inline styles for media-query control) ---- */
+.ada-home-hdr {
+  padding-left: 20px;
+  padding-right: 20px;
+  padding-bottom: 156px;
+  border-bottom-left-radius: 26px;
+  border-bottom-right-radius: 26px;
+}
+.ada-home-title { font-size: 20px; }
+.ada-wallet-card { margin: -140px 18px 0; border-radius: 22px; }
+.ada-wallet-tag { font-size: 12.5px; }
+.ada-balance-wrap { padding-top: 30px; }
+.ada-total-lbl { font-size: 15px; }
+.ada-balance-amt { font-size: 36px; letter-spacing: -0.5px; margin-top: 8px; margin-bottom: 28px; }
+.ada-stat-lbl { font-size: 15px; }
+.ada-stat-val { font-size: 20px; margin-top: 5px; }
+.ada-action-btn { padding-top: 22px; padding-bottom: 22px; }
+.ada-action-span { font-size: 16px; }
+.ada-quick-h2 { font-size: 19px; margin: 22px 18px 14px; }
+.ada-qtile-grid { gap: 12px; }
+.ada-next-head { padding: 22px 18px 14px; }
+.ada-next-h2 { font-size: 19px; }
+.ada-view-more { font-size: 14px; }
+.ada-contrib-wrap { border-radius: 20px; }
+/* QuickTile */
+.ada-qtile { height: 200px; }
+.ada-qtile-strip { inset-inline: 14px; height: 36px; border-top-left-radius: 20px; border-top-right-radius: 20px; }
+.ada-qtile-btn { padding: 18px; border-radius: 24px; }
+.ada-qtile-badge { width: 98px; height: 98px; }
+.ada-qtile-badge svg { width: 49px; height: 49px; }
+.ada-qtile-title { font-size: 18px; }
+.ada-qtile-sub { font-size: 13.5px; }
+/* ContributionRow */
+.ada-contrib-row { padding: 15px; }
+.ada-contrib-icon { width: 48px; height: 48px; border-radius: 14px; }
+.ada-contrib-icon svg { width: 23px; height: 23px; }
+.ada-contrib-name { font-size: 16px; }
+.ada-contrib-date { font-size: 13px; }
+.ada-contrib-amt { font-size: 16px; }
+.ada-pay-btn { font-size: 14px; padding: 10px 18px; }
+/* Tab bar */
+.ada-tab-nav { padding-bottom: calc(clamp(14px,2.8dvh,24px) + env(safe-area-inset-bottom)); }
+.ada-tab-btn { padding-top: clamp(10px,1.6dvh,14px); }
+.ada-tab-lbl { font-size: clamp(11px,1.4dvh,12px); }
+
+/* ---- @media (max-height: 700px): scale Adawise home for short screens ---- */
+@media (max-height: 700px) {
+  .ada-home-hdr {
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-bottom: 96px;
+    border-bottom-left-radius: 24px;
+    border-bottom-right-radius: 24px;
+  }
+  .ada-home-title { font-size: 18px; }
+  .ada-bell-btn svg { width: 21px; height: 21px; }
+  .ada-wallet-card { margin: -100px 16px 0; border-radius: 20px; }
+  .ada-wallet-tag { font-size: 11.5px; }
+  .ada-balance-wrap { padding-top: 16px; }
+  .ada-total-lbl { font-size: 13px; }
+  .ada-balance-amt { font-size: 28px; margin-top: 6px; margin-bottom: 14px; }
+  .ada-stat-lbl { font-size: 13px; }
+  .ada-stat-val { font-size: 17px; }
+  .ada-action-btn { padding-top: 13px; padding-bottom: 13px; }
+  .ada-action-btn svg { width: 18px; height: 18px; }
+  .ada-action-span { font-size: 14.5px; }
+  .ada-quick-h2 { font-size: 17px; margin: 12px 16px 8px; }
+  .ada-qtile-grid { gap: 10px; }
+  .ada-next-head { padding: 12px 16px 8px; }
+  .ada-next-h2 { font-size: 17px; }
+  .ada-view-more { font-size: 13px; }
+  .ada-contrib-wrap { border-radius: 18px; }
+  .ada-qtile { height: 140px; }
+  .ada-qtile-strip { inset-inline: 13px; height: 32px; }
+  .ada-qtile-btn { padding: 14px; border-radius: 22px; }
+  .ada-qtile-badge { width: 64px; height: 64px; }
+  .ada-qtile-badge svg { width: 32px; height: 32px; }
+  .ada-qtile-title { font-size: 16px; }
+  .ada-qtile-sub { font-size: 12px; }
+  .ada-contrib-row { padding: 12px; }
+  .ada-contrib-icon { width: 42px; height: 42px; border-radius: 12px; }
+  .ada-contrib-icon svg { width: 20px; height: 20px; }
+  .ada-contrib-name { font-size: 15px; }
+  .ada-contrib-date { font-size: 12px; }
+  .ada-contrib-amt { font-size: 15px; }
+  .ada-pay-btn { font-size: 13px; padding: 9px 15px; }
+  .ada-tab-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .ada-tab-btn { padding-top: 8px; }
+  .ada-tab-icon svg { width: 22px; height: 22px; }
+  .ada-tab-lbl { font-size: 11px; }
+}

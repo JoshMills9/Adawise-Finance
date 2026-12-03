@@ -88,24 +88,19 @@ export function Adawise() {
       <section>
         {/* Dark header: 156px bottom padding leaves room for the wallet card to overlap the navy curve */}
         <div
-          className="ada-card-gradient px-[20px]"
-          style={{
-            paddingTop: 'calc(env(safe-area-inset-top) + 20px)',
-            paddingBottom: 156,
-            borderBottomLeftRadius: 26,
-            borderBottomRightRadius: 26,
-          }}
+          className="ada-card-gradient ada-home-hdr"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 20px)' }}
         >
           <div className="flex w-full items-center justify-between">
             <span className="grid place-items-center">
               <img src="/brand/adawise-logo.png" alt="Adawise" width={29} height={29} className="size-[29px] object-contain brightness-0 invert" />
             </span>
-            <h1 className="font-bold tracking-[0.02em] text-white" style={{ fontSize: 20 }}>Adawise</h1>
+            <h1 className="ada-home-title font-bold tracking-[0.02em] text-white">Adawise</h1>
             <button
               type="button"
               aria-label={`Notifications, ${unread} new`}
               onClick={() => navigate('/adawise/notifications')}
-              className="relative grid size-11 place-items-center text-white active:opacity-60"
+              className="ada-bell-btn relative grid size-11 place-items-center text-white active:opacity-60"
             >
               <BellIcon size={24} />
               {unread > 0 && (
@@ -118,12 +113,9 @@ export function Adawise() {
         </div>
 
         {/* Wallet card: negative top margin pulls it up to overlap the navy curve */}
-        <div
-          className="relative flex flex-col overflow-hidden rounded-[22px] bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]"
-          style={{ margin: '-140px 18px 0' }}
-        >
+        <div className="ada-wallet-card relative flex flex-col overflow-hidden bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]">
           {/* "My savings" tag */}
-          <span className="absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] bg-ada px-[12px] py-[5px] text-[12.5px] font-semibold text-white">
+          <span className="ada-wallet-tag absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] bg-ada px-[12px] py-[5px] font-semibold text-white">
             <WalletIcon size={12} /> My savings
           </span>
           {/* Eye toggle */}
@@ -137,12 +129,9 @@ export function Adawise() {
           </button>
 
           {/* Balance */}
-          <div className="flex flex-col items-center px-[18px]" style={{ paddingTop: 30 }}>
-            <p className="text-muted" style={{ fontSize: 15 }}>Total savings</p>
-            <p
-              className="font-medium text-ada-dark"
-              style={{ fontSize: 36, letterSpacing: '-0.5px', marginTop: 8, marginBottom: 28 }}
-            >
+          <div className="ada-balance-wrap flex flex-col items-center px-[18px]">
+            <p className="ada-total-lbl text-muted">Total savings</p>
+            <p className="ada-balance-amt font-medium text-ada-dark">
               {money(total)}
             </p>
           </div>
@@ -150,12 +139,12 @@ export function Adawise() {
           {/* Locked / Available */}
           <div className="grid grid-cols-2 pb-[14px]">
             <div className="text-center">
-              <p className="text-muted" style={{ fontSize: 15 }}>Locked</p>
-              <p className="font-bold text-ada-dark" style={{ fontSize: 20, marginTop: 5 }}>{money(locked)}</p>
+              <p className="ada-stat-lbl text-muted">Locked</p>
+              <p className="ada-stat-val font-bold text-ada-dark">{money(locked)}</p>
             </div>
             <div className="border-l border-[#e6e6e6] text-center">
-              <p className="text-muted" style={{ fontSize: 15 }}>Available</p>
-              <p className="font-bold text-ada-dark" style={{ fontSize: 20, marginTop: 5 }}>{money(available)}</p>
+              <p className="ada-stat-lbl text-muted">Available</p>
+              <p className="ada-stat-val font-bold text-ada-dark">{money(available)}</p>
             </div>
           </div>
 
@@ -164,21 +153,19 @@ export function Adawise() {
             <button
               type="button"
               onClick={() => setDepositing(true)}
-              className="flex items-center justify-center gap-[8px] text-ada active:bg-[#f7f9f9]"
-              style={{ paddingTop: 22, paddingBottom: 22 }}
+              className="ada-action-btn flex items-center justify-center gap-[8px] text-ada active:bg-[#f7f9f9]"
             >
               <PlusIcon size={20} />
-              <span className="font-semibold" style={{ fontSize: 16 }}>Deposit</span>
+              <span className="ada-action-span font-semibold">Deposit</span>
             </button>
             <button
               type="button"
               disabled={!canWithdraw}
               onClick={() => setWithdrawing(true)}
-              className="flex items-center justify-center gap-[8px] border-l border-[#e6e6e6] text-ada active:bg-[#f7f9f9] disabled:text-[#a3adae] disabled:active:bg-transparent"
-              style={{ paddingTop: 22, paddingBottom: 22 }}
+              className="ada-action-btn flex items-center justify-center gap-[8px] border-l border-[#e6e6e6] text-ada active:bg-[#f7f9f9] disabled:text-[#a3adae] disabled:active:bg-transparent"
             >
               <CashOutIcon size={20} />
-              <span className="font-semibold" style={{ fontSize: 16 }}>Withdraw</span>
+              <span className="ada-action-span font-semibold">Withdraw</span>
             </button>
           </div>
         </div>
@@ -203,16 +190,8 @@ export function Adawise() {
 
       {/* ---- Section 2: Quick actions ---- */}
       <section>
-        <h2
-          className="font-medium text-ink"
-          style={{ fontSize: 19, margin: '22px 18px 14px' }}
-        >
-          Quick actions
-        </h2>
-        <div
-          className="grid grid-cols-2 px-[18px]"
-          style={{ gap: 12 }}
-        >
+        <h2 className="ada-quick-h2 font-medium text-ink">Quick actions</h2>
+        <div className="ada-qtile-grid grid grid-cols-2 px-[18px]">
           <QuickTile icon={FlagIcon} title="Create goal" subtitle="Save on your own" tileColor="#0B7F70" onClick={() => navigate('/adawise/new-goal')} />
           <QuickTile icon={UsersIcon} title="Create circle" subtitle="Save with others" tileColor="#12212f" onClick={() => navigate('/adawise/new-circle')} />
         </div>
@@ -280,22 +259,19 @@ export function Adawise() {
           if (!topGoal) return null
           return (
             <>
-              <div
-                className="flex items-center justify-between px-[18px]"
-                style={{ paddingTop: 22, paddingBottom: 14 }}
-              >
-                <h2 className="font-medium text-ink" style={{ fontSize: 19 }}>Next contributions</h2>
+              <div className="ada-next-head flex items-center justify-between">
+                <h2 className="ada-next-h2 font-medium text-ink">Next contributions</h2>
                 <button
                   type="button"
                   onClick={() => navigate('/adawise/contributions')}
                   aria-label="View more contributions"
                   className="flex items-center gap-[3px] py-[13px] pl-3 pr-1 text-muted active:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ada"
                 >
-                  <span style={{ fontSize: 14 }}>View more</span>
+                  <span className="ada-view-more">View more</span>
                   <ChevronRight size={18} />
                 </button>
               </div>
-              <div className="mx-[18px] overflow-hidden rounded-[20px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+              <div className="ada-contrib-wrap mx-[18px] overflow-hidden bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
                 <ContributionRow
                   goal={topGoal}
                   money={money}
@@ -372,30 +348,30 @@ export function Adawise() {
 
 function QuickTile({ icon: I, title, subtitle, tileColor, onClick }: { icon: Icon; title: string; subtitle: string; tileColor: string; onClick: () => void }) {
   return (
-    <div className="relative pt-[12px]" style={{ height: 200 }}>
-      {/* White strip behind tile: 36px tall, inset 14px, top corners 20px */}
+    <div className="ada-qtile relative pt-[12px]">
+      {/* White strip behind tile: inset and height controlled via CSS */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-[14px] top-0 h-[36px] rounded-t-[20px] border-[0.5px] border-[#dde1e3] bg-white"
+        className="ada-qtile-strip pointer-events-none absolute top-0 border-[0.5px] border-[#dde1e3] bg-white"
       />
       <button
         type="button"
         onClick={onClick}
-        className="relative z-10 flex h-full w-full flex-col rounded-[24px] text-left transition active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60"
-        style={{ backgroundColor: tileColor, padding: 18 }}
+        className="ada-qtile-btn relative z-10 flex h-full w-full flex-col text-left transition active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60"
+        style={{ backgroundColor: tileColor }}
       >
         {/* Badge centred in flex:1 wrapper */}
         <span className="flex flex-1 items-center justify-center">
           <span
-            className="grid place-items-center rounded-full"
-            style={{ width: 98, height: 98, background: 'rgba(255,255,255,0.20)', color: 'white' }}
+            className="ada-qtile-badge grid place-items-center rounded-full"
+            style={{ background: 'rgba(255,255,255,0.20)', color: 'white' }}
           >
             <I size={49} />
           </span>
         </span>
         <div className="text-center">
-          <p className="font-medium text-white" style={{ fontSize: 18 }}>{title}</p>
-          <p className="text-white/85" style={{ fontSize: 13.5 }}>{subtitle}</p>
+          <p className="ada-qtile-title font-medium text-white">{title}</p>
+          <p className="ada-qtile-sub text-white/85">{subtitle}</p>
         </div>
       </button>
     </div>
@@ -535,26 +511,22 @@ export const sortByPriority = (goals: Goal[]) => {
 
 export function ContributionRow({ goal: g, money, onPay, onOpen }: { goal: Goal; money: (n: number) => string; onPay: () => void; onOpen?: () => void }) {
   return (
-    <div className="flex items-center gap-3" style={{ padding: 15 }}>
+    <div className="ada-contrib-row flex items-center gap-3">
       {/* Tapping the row opens the goal; Pay stays a separate button */}
       <button type="button" onClick={onOpen} disabled={!onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-70">
-        <span
-          className="shrink-0 grid place-items-center bg-surface text-ink"
-          style={{ width: 48, height: 48, borderRadius: 14 }}
-        >
+        <span className="ada-contrib-icon shrink-0 grid place-items-center bg-surface text-ink">
           <Glyph name={g.icon} size={23} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-bold text-ada-dark" style={{ fontSize: 16 }}>{g.name}</p>
-          <p className="truncate text-muted" style={{ fontSize: 13 }}>Due {shortDate(g.nextContribution!.due)}</p>
+          <p className="ada-contrib-name truncate font-bold text-ada-dark">{g.name}</p>
+          <p className="ada-contrib-date truncate text-muted">Due {shortDate(g.nextContribution!.due)}</p>
         </div>
-        <p className="shrink-0 font-bold text-ink" style={{ fontSize: 16 }}>{money(g.nextContribution!.amount)}</p>
+        <p className="ada-contrib-amt shrink-0 font-bold text-ink">{money(g.nextContribution!.amount)}</p>
       </button>
       <button
         type="button"
         onClick={onPay}
-        className="shrink-0 rounded-full bg-ada font-bold text-white active:brightness-110"
-        style={{ fontSize: 14, paddingTop: 10, paddingBottom: 10, paddingLeft: 18, paddingRight: 18 }}
+        className="ada-pay-btn shrink-0 rounded-full bg-ada font-bold text-white active:brightness-110"
       >
         Pay
       </button>
