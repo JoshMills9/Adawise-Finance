@@ -37,7 +37,7 @@ import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
 import { CircleInvites } from '../components/circleInvites'
 import { MoneySheet, Progress, Radio, Sheet, PrimaryButton } from '../components/ada'
-import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
+import { AdaTabBar } from './AdaTabs'
 import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
 import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet } from "../lib/goalStore"
 
@@ -83,9 +83,9 @@ export function Adawise() {
   }, [])
 
   return (
-    <div className={`font-ada home-adawise bg-[#f4f6f7] ${TAB_BAR_SPACE}`}>
+    <div className="font-ada home-adawise ada-home-container bg-[#f4f6f7]">
       {/* ---- Section 1: header + wallet card ---- */}
-      <section>
+      <section className="ada-s1">
         {/* Dark header: 156px bottom padding leaves room for the wallet card to overlap the navy curve */}
         <div
           className="ada-card-gradient ada-home-hdr"
@@ -189,7 +189,7 @@ export function Adawise() {
       )}
 
       {/* ---- Section 2: Quick actions ---- */}
-      <section>
+      <section className="ada-s2">
         <h2 className="ada-quick-h2 font-medium text-ink">Quick actions</h2>
         <div className="ada-qtile-grid grid grid-cols-2 px-[18px]">
           <QuickTile icon={FlagIcon} title="Create goal" subtitle="Save on your own" tileColor="#0B7F70" onClick={() => navigate('/adawise/new-goal')} />
@@ -253,7 +253,7 @@ export function Adawise() {
       )}
 
       {/* ---- Section 3: Next contributions — single highest-priority row ---- */}
-      <section>
+      <section className="ada-s3">
         {(() => {
           const topGoal = sortByPriority(upcoming(goals))[0]
           if (!topGoal) return null
