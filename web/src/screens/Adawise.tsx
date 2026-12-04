@@ -115,7 +115,7 @@ export function Adawise() {
         {/* Wallet card: negative top margin pulls it up to overlap the navy curve */}
         <div className="ada-wallet-card relative flex flex-col bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]">
           {/* "My savings" tag */}
-          <span className="ada-wallet-tag absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] bg-ada px-[12px] py-[5px] font-semibold text-white">
+          <span className="ada-wallet-tag absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] bg-ada px-[10px] py-[4px] font-semibold text-white">
             <WalletIcon size={12} /> My savings
           </span>
           {/* Eye toggle */}
@@ -125,7 +125,7 @@ export function Adawise() {
             onClick={() => setHidden((h) => !h)}
             className="absolute right-[14px] top-[10px] text-ada-dark active:opacity-60"
           >
-            {hidden ? <EyeIcon size={22} /> : <EyeOffIcon size={22} />}
+            {hidden ? <EyeIcon size={18} /> : <EyeOffIcon size={18} />}
           </button>
 
           {/* Balance */}
@@ -155,7 +155,7 @@ export function Adawise() {
               onClick={() => setDepositing(true)}
               className="ada-action-btn flex items-center justify-center gap-[8px] text-ada active:bg-[#f7f9f9]"
             >
-              <PlusIcon size={20} />
+              <PlusIcon size={17} />
               <span className="ada-action-span font-semibold">Deposit</span>
             </button>
             <button
@@ -164,7 +164,7 @@ export function Adawise() {
               onClick={() => setWithdrawing(true)}
               className="ada-action-btn flex items-center justify-center gap-[8px] border-l border-[#e6e6e6] text-ada active:bg-[#f7f9f9] disabled:text-[#a3adae] disabled:active:bg-transparent"
             >
-              <CashOutIcon size={20} />
+              <CashOutIcon size={17} />
               <span className="ada-action-span font-semibold">Withdraw</span>
             </button>
           </div>
@@ -252,10 +252,13 @@ export function Adawise() {
         </section>
       )}
 
-      {/* ---- Section 3: Next contributions — single highest-priority row ---- */}
+      {/* ---- Section 3: Next contributions — 1 always, 2 at ≥800px, 3 at ≥900px ---- */}
       <section className="ada-s3">
         {(() => {
-          const topGoal = sortByPriority(upcoming(goals))[0]
+          const sorted = sortByPriority(upcoming(goals))
+          const topGoal = sorted[0]
+          const secondGoal = sorted[1]
+          const thirdGoal = sorted[2]
           if (!topGoal) return null
           return (
             <>
@@ -279,6 +282,26 @@ export function Adawise() {
                   onPay={() => setPaying(topGoal)}
                 />
               </div>
+              {secondGoal && (
+                <div className="ada-contrib-second ada-contrib-wrap mx-[18px] mt-[10px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+                  <ContributionRow
+                    goal={secondGoal}
+                    money={money}
+                    onOpen={() => navigate(`/adawise/goal/${secondGoal.id}`)}
+                    onPay={() => setPaying(secondGoal)}
+                  />
+                </div>
+              )}
+              {thirdGoal && (
+                <div className="ada-contrib-third ada-contrib-wrap mx-[18px] mt-[10px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+                  <ContributionRow
+                    goal={thirdGoal}
+                    money={money}
+                    onOpen={() => navigate(`/adawise/goal/${thirdGoal.id}`)}
+                    onPay={() => setPaying(thirdGoal)}
+                  />
+                </div>
+              )}
             </>
           )
         })()}

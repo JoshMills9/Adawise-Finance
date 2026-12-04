@@ -150,29 +150,35 @@ button:disabled {
   border-bottom-right-radius: 26px;
 }
 .ada-home-title { font-size: 20px; }
-.ada-wallet-card { margin: -118px 18px 0; border-radius: 22px; }
-.ada-wallet-tag { font-size: 12.5px; }
-.ada-balance-wrap { padding-top: 30px; }
-.ada-total-lbl { font-size: 15px; }
-.ada-balance-amt { font-size: 36px; letter-spacing: -0.5px; margin-top: 8px; margin-bottom: 28px; }
-.ada-stat-lbl { font-size: 15px; }
-.ada-stat-val { font-size: 20px; margin-top: 5px; }
-.ada-action-btn { padding-top: 22px; padding-bottom: 22px; }
-.ada-action-span { font-size: 16px; }
+.ada-wallet-card { margin: -118px 18px 0; border-radius: 18px; }
+.ada-wallet-tag { font-size: 11px; }
+.ada-balance-wrap { padding-top: 18px; }
+.ada-total-lbl { font-size: 13px; }
+.ada-balance-amt { font-size: 27px; letter-spacing: -0.5px; margin-top: 8px; margin-bottom: 28px; }
+.ada-stat-lbl { font-size: 12px; }
+.ada-stat-val { font-size: 17px; margin-top: 5px; }
+.ada-action-btn { padding-top: 13px; padding-bottom: 13px; }
+.ada-action-span { font-size: 14px; }
 .ada-quick-h2 { font-size: 19px; margin: 22px 18px 14px; }
 .ada-qtile-grid { gap: 12px; }
 .ada-next-head { padding: 22px 18px 14px; }
 .ada-next-h2 { font-size: 19px; }
 .ada-view-more { font-size: 14px; }
 .ada-contrib-wrap { border-radius: 20px; }
+/* Second contribution row: hidden on short screens, visible on taller ones */
+.ada-contrib-second { display: none; }
+@media (min-height: 800px) { .ada-contrib-second { display: block; } }
+/* Third contribution row: only on Pro Max / large-screen heights */
+.ada-contrib-third { display: none; }
+@media (min-height: 900px) { .ada-contrib-third { display: block; } }
 /* QuickTile */
-.ada-qtile { min-height: 200px; display: flex; flex-direction: column; }
-.ada-qtile-strip { inset-inline: 14px; height: 36px; border-top-left-radius: 20px; border-top-right-radius: 20px; }
-.ada-qtile-btn { padding: 18px; border-radius: 24px; flex: 1; }
-.ada-qtile-badge { width: 98px; height: 98px; }
-.ada-qtile-badge svg { width: 49px; height: 49px; }
-.ada-qtile-title { font-size: 18px; }
-.ada-qtile-sub { font-size: 13.5px; }
+.ada-qtile { min-height: 140px; display: flex; flex-direction: column; }
+.ada-qtile-strip { inset-inline: 14px; height: 30px; border-top-left-radius: 20px; border-top-right-radius: 20px; }
+.ada-qtile-btn { padding: 13px; border-radius: 20px; flex: 1; }
+.ada-qtile-badge { width: 46px; height: 46px; }
+.ada-qtile-badge svg { width: 23px; height: 23px; }
+.ada-qtile-title { font-size: 15px; }
+.ada-qtile-sub { font-size: 12px; }
 /* ContributionRow */
 .ada-contrib-row { padding: 15px; }
 .ada-contrib-icon { width: 48px; height: 48px; border-radius: 14px; }
