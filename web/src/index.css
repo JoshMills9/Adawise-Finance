@@ -207,3 +207,238 @@ button:disabled {
   .ada-tab-icon svg { width: 22px; height: 22px; }
   .ada-tab-lbl { font-size: 11px; }
 }
+
+/* ===== Adawise home: proportional viewport layout =====
+   The home screen fills exactly 100dvh minus the fixed bottom nav.
+   Four visual regions — header row (8%), wallet card (30%), quick
+   actions (22%), next contributions (40%) — are distributed via flex.
+   S1 takes the remaining space (all of 38%) after S2 and S3 are set.
+   Typography and spacing scale with dvh via clamp().
+   ===== */
+
+:root {
+  --bottom-nav-h: clamp(66px, 9.7dvh, 78px);
+}
+
+/* Container: full available height, no overflow */
+.ada-home-container {
+  /* vh fallback for browsers without dvh support */
+  height: calc(100vh - var(--bottom-nav-h) - env(safe-area-inset-bottom));
+  height: calc(100dvh - var(--bottom-nav-h) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Tablet/desktop: cap width and height so proportions stay phone-like */
+@media (min-width: 480px) {
+  .ada-home-container {
+    max-width: 480px;
+    max-height: 900px;
+    margin-inline: auto;
+  }
+}
+
+/* ---- Section 1: header row + wallet card (flex:1 = everything after S2+S3) ---- */
+.ada-s1 {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #12212f;
+  border-bottom-left-radius: clamp(20px, 3dvh, 28px);
+  border-bottom-right-radius: clamp(20px, 3dvh, 28px);
+  overflow: hidden;
+}
+
+/* Header row: just the logo/title/bell strip — no large bottom padding */
+.ada-s1 .ada-home-hdr {
+  flex-shrink: 0;
+  padding-bottom: clamp(8px, 1.2dvh, 16px);
+  border-radius: 0;
+  background: transparent; /* S1 provides the dark background */
+}
+
+/* Wallet card: fills remaining S1 height; no negative top margin needed */
+.ada-s1 .ada-wallet-card {
+  flex: 1;
+  min-height: 0;
+  margin: 0 clamp(14px, 1.8dvh, 18px) clamp(10px, 1.5dvh, 16px);
+  box-shadow: none; /* clipped by S1 overflow:hidden anyway */
+  display: flex;
+  flex-direction: column;
+}
+
+/* Balance block: vertically centred in the space above the stat/button rows */
+.ada-s1 .ada-balance-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: clamp(24px, 3dvh, 30px); /* keeps "My savings" tag clear */
+  padding-bottom: 0;
+}
+
+.ada-s1 .ada-total-lbl { font-size: clamp(11px, 1.6dvh, 15px); }
+.ada-s1 .ada-balance-amt {
+  font-size: clamp(22px, 4dvh, 36px);
+  letter-spacing: -0.5px;
+  margin-top: clamp(4px, 0.7dvh, 8px);
+  margin-bottom: clamp(8px, 1.2dvh, 28px);
+}
+.ada-s1 .ada-stat-lbl { font-size: clamp(11px, 1.5dvh, 15px); }
+.ada-s1 .ada-stat-val {
+  font-size: clamp(14px, 2.4dvh, 20px);
+  margin-top: clamp(2px, 0.4dvh, 5px);
+}
+.ada-s1 .ada-action-btn {
+  padding-top: clamp(10px, 1.5dvh, 22px);
+  padding-bottom: clamp(10px, 1.5dvh, 22px);
+}
+.ada-s1 .ada-action-btn svg {
+  width: clamp(16px, 2.2dvh, 20px);
+  height: clamp(16px, 2.2dvh, 20px);
+}
+.ada-s1 .ada-action-span { font-size: clamp(13px, 1.8dvh, 16px); }
+
+/* ---- Section 2: quick actions — fixed 22% share ---- */
+.ada-s2 {
+  flex: 0 0 22%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ada-s2 .ada-quick-h2 {
+  flex-shrink: 0;
+  font-size: clamp(14px, 2dvh, 19px);
+  margin: clamp(8px, 1.3dvh, 22px) 18px clamp(6px, 0.9dvh, 14px);
+}
+
+/* Tile grid fills remaining S2 height; tiles stretch to fill the single row */
+.ada-s2 .ada-qtile-grid {
+  flex: 1;
+  min-height: 0;
+  gap: clamp(8px, 1.2dvh, 12px);
+  grid-template-rows: 1fr;
+  align-items: stretch;
+}
+
+.ada-s2 .ada-qtile {
+  height: 100%;
+  min-height: 60px;
+  padding-top: clamp(6px, 0.9dvh, 12px);
+}
+
+.ada-s2 .ada-qtile-strip { height: clamp(22px, 3dvh, 36px); }
+.ada-s2 .ada-qtile-btn { padding: clamp(10px, 1.5dvh, 18px); border-radius: clamp(18px, 2.6dvh, 24px); }
+.ada-s2 .ada-qtile-badge {
+  width: clamp(50px, 7.5dvh, 98px);
+  height: clamp(50px, 7.5dvh, 98px);
+}
+.ada-s2 .ada-qtile-badge svg {
+  width: clamp(25px, 3.8dvh, 49px);
+  height: clamp(25px, 3.8dvh, 49px);
+}
+.ada-s2 .ada-qtile-title { font-size: clamp(13px, 1.9dvh, 18px); }
+.ada-s2 .ada-qtile-sub { font-size: clamp(11px, 1.4dvh, 13.5px); }
+
+/* ---- Section 3: next contributions — fixed 40% share ---- */
+.ada-s3 {
+  flex: 0 0 40%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ada-s3 .ada-next-head {
+  flex-shrink: 0;
+  padding: clamp(10px, 1.5dvh, 22px) 18px clamp(6px, 0.9dvh, 14px);
+}
+.ada-s3 .ada-next-h2 { font-size: clamp(14px, 2dvh, 19px); }
+.ada-s3 .ada-view-more { font-size: clamp(12px, 1.5dvh, 14px); }
+
+/* Contribution card: vertically centred in remaining S3 space */
+.ada-s3 .ada-contrib-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.ada-s3 .ada-contrib-row { padding: clamp(10px, 1.5dvh, 15px); }
+
+.ada-s3 .ada-contrib-icon {
+  width: clamp(38px, 5.5dvh, 48px);
+  height: clamp(38px, 5.5dvh, 48px);
+  border-radius: clamp(10px, 1.5dvh, 14px);
+}
+.ada-s3 .ada-contrib-icon svg {
+  width: clamp(18px, 2.5dvh, 23px);
+  height: clamp(18px, 2.5dvh, 23px);
+}
+
+.ada-s3 .ada-contrib-name {
+  font-size: clamp(13px, 1.9dvh, 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ada-s3 .ada-contrib-date {
+  font-size: clamp(11px, 1.5dvh, 13px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ada-s3 .ada-contrib-amt {
+  font-size: clamp(13px, 1.9dvh, 16px);
+  white-space: nowrap;
+}
+
+.ada-s3 .ada-pay-btn {
+  font-size: clamp(12px, 1.6dvh, 14px);
+  padding: clamp(8px, 1.2dvh, 10px) clamp(13px, 1.8dvh, 18px);
+  min-height: 32px;
+  max-height: 44px;
+}
+
+/* ---- Accessibility fallback: very short viewports revert to scrolling ---- */
+@media (max-height: 560px) {
+  .ada-home-container {
+    height: auto;
+    overflow-y: auto;
+    padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
+  }
+
+  .ada-s1 {
+    flex: none;
+    overflow: visible;
+    background: transparent;
+    border-radius: 0;
+  }
+  /* Restore original negative-margin overlap technique for tiny screens */
+  .ada-s1 .ada-home-hdr {
+    background: #12212f;
+    padding-bottom: 96px;
+    border-bottom-left-radius: 24px;
+    border-bottom-right-radius: 24px;
+  }
+  .ada-s1 .ada-wallet-card {
+    flex: none;
+    margin: -100px 16px 0;
+    box-shadow: 0 6px 20px rgba(8, 36, 38, 0.14);
+  }
+  .ada-s1 .ada-balance-wrap {
+    flex: none;
+    padding-top: 16px;
+    justify-content: flex-start;
+  }
+
+  .ada-s2,
+  .ada-s3 { flex: none; height: auto; }
+  .ada-s2 .ada-qtile-grid { flex: none; grid-template-rows: auto; }
+  .ada-s2 .ada-qtile { height: 140px; }
+  .ada-s3 .ada-contrib-wrap { flex: none; justify-content: flex-start; }
+}
