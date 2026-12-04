@@ -77,17 +77,22 @@ body,
   height: 100%;
 }
 
-/* env(safe-area-inset-top) reports 0 on iOS 26 standalone — max() ensures a
-   56px floor so content clears the system blur regardless. One rule on the
-   shell moves every screen together; no per-screen padding needed. */
 @media (display-mode: standalone) {
   .app-shell {
-    top: max(env(safe-area-inset-top), 56px);
     background-color: #0E1F2E;
   }
   html,
   body {
     background-color: #0E1F2E;
+  }
+  /* env(safe-area-inset-top) reports 0 on iOS 26 standalone — max() ensures a
+     48px floor so each header's colour strip clears the system blur. */
+  .app-topbar {
+    padding-top: calc(max(env(safe-area-inset-top), 48px) + var(--tp, 0px));
+  }
+  /* absolute bell buttons inside .app-topbar need the same floor */
+  .app-bell {
+    top: calc(max(env(safe-area-inset-top), 48px) + 6px);
   }
 }
 
