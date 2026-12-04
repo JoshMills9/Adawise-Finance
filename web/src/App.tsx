@@ -47,11 +47,12 @@ export function App() {
 
   return (
     // Phone-width column: full screen on mobile, centred "device" on desktop
-    <div className="app-shell fixed inset-y-0 left-1/2 w-full max-w-[430px] -translate-x-1/2 overflow-hidden bg-white shadow-[0_0_40px_rgba(0,0,0,0.12)]">
+    <div id="app-shell" className="app-shell fixed inset-y-0 left-1/2 w-full max-w-[430px] -translate-x-1/2 overflow-hidden bg-white shadow-[0_0_40px_rgba(0,0,0,0.12)]">
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           // Switching between Adawise tabs swaps in place; everything else slides
           key={isAdaTab(location.pathname) ? 'adawise-tabs' : location.pathname}
+          data-scroll-root
           className="absolute inset-0 overflow-y-auto overscroll-contain"
           style={{ WebkitOverflowScrolling: 'touch' }}
           initial={{ opacity: 0, x: 24 }}

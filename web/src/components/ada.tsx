@@ -1,5 +1,6 @@
 // Shared building blocks for the Adawise screens (Adawise colours + MTN Brighter Sans).
 import { useEffect, useRef, useState, type ComponentType, type InputHTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from "motion/react"
 import type { NavigateFunction } from "react-router-dom"
 import { ghs } from '../lib/demoData'
@@ -447,7 +448,18 @@ export function HeartIcon({ size = 22 }: { size?: number }) {
 /* ---------- bottom sheets ---------- */
 
 export function Sheet({ open, onClose, label, children }: { open: boolean; onClose?: () => void; label: string; children: ReactNode }) {
-  return (
+  // Lock the scroll container (motion.div in App.tsx) while the sheet is open so the
+  // page doesn't scroll behind the backdrop via mouse-wheel or programmatic scroll.
+  useEffect(() => {
+    if (!open) return
+    const sc = document.querySelector<HTMLElement>('[data-scroll-root]')
+    if (!sc) return
+    sc.style.overflow = 'hidden'
+    return () => { sc.style.overflow = '' }
+  }, [open])
+
+  const shell = document.getElementById('app-shell')
+  const content = (
     <AnimatePresence>
       {open && (
         <>
@@ -469,6 +481,10 @@ export function Sheet({ open, onClose, label, children }: { open: boolean; onClo
       )}
     </AnimatePresence>
   )
+  // Portal into the app-shell so position: absolute resolves against the shell
+  // (fixed, full-viewport-height) rather than the scroll container inside it.
+  // This prevents the sheet from drifting up when the page is scrolled.
+  return shell ? createPortal(content, shell) : content
 }
 
 export function SheetRow({ label, value }: { label: string; value: string }) {

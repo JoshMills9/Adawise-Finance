@@ -8,24 +8,26 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { ADA_DARK, Chip, Field, IconButton, PaymentSheet, PeriodChips, PrimaryButton, Processing, StepBar, StepTitle, SuccessScreen, ToggleRow } from '../components/ada'
 import { Glyph } from '../components/goalIcons'
-import { closeGoal, contributeToGoal, createGoal } from '../lib/adawise'
-import { EMERGENCY } from '../lib/emergency'
+import { closeGoal, contributeToGoal, createGoal, invitePartner } from '../lib/adawise'
+import { EMERGENCY, useSliceChoices } from '../lib/emergency'
 import { GOAL_TYPE_LABEL, SHOW_EMERGENCY, ghs, type Frequency, type GoalType } from '../lib/demoData'
 import { FREQUENCIES, addMonths, amountOf, cleanAmount, contribution, iso, longDate, todayIso } from '../lib/format'
 import { prefsStore } from '../lib/goalStore'
 import { MIN_FIRST_DEPOSIT, checkOnboarding, onboarding, type OnboardingCheck, type UnfundedGoal } from '../lib/onboarding'
 import { useThemeColor } from '../lib/useThemeColor'
+import { StepPartner, createDraftDefault, type Draft, type DraftPartner } from '../components/goalSteps'
+import { PartnerGuideSheet } from '../components/partnerGuide'
 
 const MIN_TARGET = 10
-const STEPS = ['Goal', 'Plan', 'Deposit'] as const
+const STEPS = ['Goal', 'Plan', 'Partner', 'Deposit'] as const
 
 type Preset = { key: string; label: string; name: string; icon: string; target: number; type: GoalType }
 const PRESETS: Preset[] = [
-  { key: 'school', label: 'School fees', name: 'School fees', icon: 'school', target: 2000, type: 'time-locked' },
-  { key: 'hostel', label: 'Hostel', name: 'Hostel', icon: 'home', target: 1500, type: 'time-locked' },
-  { key: 'gadget', label: 'Phone or laptop', name: 'New laptop', icon: 'laptop', target: 3000, type: 'goal-locked' },
-  { key: 'business', label: 'Business', name: 'Business', icon: 'business', target: 2000, type: 'goal-locked' },
-  { key: 'rent', label: 'Rent', name: 'Rent', icon: 'home', target: 10000, type: 'goal-locked' },
+  { key: 'school', label: 'School fees', name: 'School fees', icon: 'school', target: 0, type: 'time-locked' },
+  { key: 'hostel', label: 'Hostel', name: 'Hostel', icon: 'home', target: 0, type: 'time-locked' },
+  { key: 'gadget', label: 'Phone or laptop', name: 'New laptop', icon: 'laptop', target: 0, type: 'goal-locked' },
+  { key: 'business', label: 'Business', name: 'Business', icon: 'business', target: 0, type: 'goal-locked' },
+  { key: 'rent', label: 'Rent', name: 'Rent', icon: 'home', target: 0, type: 'goal-locked' },
   { key: 'other', label: 'Other', name: '', icon: 'target', target: 0, type: 'flexible' },
 ]
 
@@ -117,10 +119,13 @@ function Wizard({
   const [frequency, setFrequency] = useState<Frequency>('weekly')
   const [slice, setSlice] = useState(SHOW_EMERGENCY ? EMERGENCY.defaultSlice : 0)
   const [deposit, setDeposit] = useState('')
+  const [partners, setPartners] = useState<DraftPartner[]>([])
+  const [guide, setGuide] = useState(false)
   const [paying, setPaying] = useState(false)
   const [done, setDone] = useState<{ name: string; amount: number } | null>(null)
   // Set once the goal exists on the server, so a retried deposit doesn't create it twice
   const created = useRef<string | null>(null)
+  const sliceChoices = useSliceChoices()
 
   const targetAmt = amountOf(target)
   const depositAmt = amountOf(deposit)
@@ -131,7 +136,7 @@ function Wizard({
     setDir(to > step ? 1 : -1)
     setStep(to)
     // Reaching the deposit: suggest one period's saving
-    if (to === 2 && !depositAmt) setDeposit(String(Math.max(MIN_FIRST_DEPOSIT, Math.min(perPeriod, targetAmt))))
+    if (to === 3 && !depositAmt) setDeposit(String(Math.max(MIN_FIRST_DEPOSIT, Math.min(perPeriod, targetAmt))))
   }
   const back = () => (step === 0 ? onLeave() : go(step - 1))
 
@@ -146,7 +151,12 @@ function Wizard({
     go(1)
   }
 
-  const valid = [preset !== null, name.trim().length >= 2 && targetAmt >= MIN_TARGET, depositAmt >= MIN_FIRST_DEPOSIT && depositAmt <= targetAmt][step]
+  const valid = [
+    preset !== null,
+    name.trim().length >= 2 && targetAmt >= MIN_TARGET,
+    true, // partner step is optional
+    depositAmt >= MIN_FIRST_DEPOSIT && depositAmt <= targetAmt,
+  ][step]
 
   const pay = async (amt: number) => {
     if (!created.current) {
@@ -161,6 +171,9 @@ function Wizard({
         plan: { frequency, months, amount: perPeriod, autoSave: true, reminders: true, startDate: todayIso() },
       })
       created.current = g.id
+      if (partners.length) {
+        await Promise.allSettled(partners.map((p) => invitePartner(g.id, p, p.role ?? 'supporter', p.relationship)))
+      }
     }
     await contributeToGoal(created.current, amt)
     onboarding.markDone()
@@ -251,7 +264,7 @@ function Wizard({
 
             {step === 1 && (
               <>
-                <StepTitle title="How much, and how often?" subtitle="We'll work out what to put aside so you get there on time." />
+                <StepTitle title="How much, and how often?" subtitle="We'll work out how much to put aside so you reach your goal on time." />
                 <div className="mt-5 flex flex-col gap-4">
                   <Field
                     label="Goal name"
@@ -326,16 +339,40 @@ function Wizard({
                   <div className="mt-3 rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]">
                     <ToggleRow
                       title="Emergency pocket (recommended)"
-                      desc={`${EMERGENCY.defaultSlice}% of each payment goes to a pocket you can use any time life happens`}
+                      desc={`${slice > 0 ? slice : EMERGENCY.defaultSlice}% of each payment goes to a pocket you can use any time life happens`}
                       on={slice > 0}
                       onChange={(v) => setSlice(v ? EMERGENCY.defaultSlice : 0)}
                     />
+                    {slice > 0 && (
+                      <div className="border-t border-[#eef0f1] px-4 pb-4 pt-3">
+                        <div className={`grid gap-1 rounded-full bg-[#e6ebec] p-1`} style={{ gridTemplateColumns: `repeat(${sliceChoices.length}, minmax(0, 1fr))` }}>
+                          {sliceChoices.map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setSlice(n)}
+                              className={`h-[38px] rounded-full text-[14px] font-semibold transition ${slice === n ? 'bg-white text-ada-dark shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-muted'}`}
+                            >
+                              {n}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </>
             )}
 
             {step === 2 && (
+              <StepPartner
+                d={{ ...createDraftDefault(), partners } as Draft}
+                set={(p) => { if (p.partners !== undefined) setPartners(p.partners) }}
+                onGuide={() => setGuide(true)}
+              />
+            )}
+
+            {step === 3 && (
               <DepositStep
                 title="Start with your first deposit"
                 subtitle={`Your ${name.trim()} goal starts once your first saving is in. Any amount from ${ghs(MIN_FIRST_DEPOSIT, 0)}.`}
@@ -354,9 +391,18 @@ function Wizard({
 
       {step > 0 && (
         <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">
-          <PrimaryButton disabled={!valid} onClick={() => (step < 2 ? go(step + 1) : setPaying(true))}>
-            {step < 2 ? 'Continue' : `Start my goal · Pay ${ghs(depositAmt)}`}
+          <PrimaryButton disabled={!valid} onClick={() => (step < 3 ? go(step + 1) : setPaying(true))}>
+            {step < 3 ? 'Continue' : `Start my goal · Pay ${ghs(depositAmt)}`}
           </PrimaryButton>
+          {step === 2 && (
+            <button
+              type="button"
+              onClick={() => { setPartners([]); go(3) }}
+              className="mt-1 h-[44px] w-full text-[15px] font-semibold text-ada active:opacity-60"
+            >
+              Skip for now
+            </button>
+          )}
         </div>
       )}
 
@@ -371,6 +417,7 @@ function Wizard({
           setDone({ name: name.trim(), amount: depositAmt })
         }}
       />
+      <PartnerGuideSheet open={guide} onClose={() => setGuide(false)} />
     </div>
   )
 }
