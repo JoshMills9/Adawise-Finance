@@ -24,6 +24,8 @@ import { EmergencyWithdraw } from './screens/Emergency'
 import { AdawiseLogin, AdawiseTerms, AdawiseWelcome } from './screens/AdawiseIntro'
 import { auth, UNAUTHORIZED_EVENT } from './lib/api'
 import { session } from './lib/session'
+import { connectionManager } from './realtime'
+import { DevIndicator } from './realtime/DevIndicator'
 import { OnboardingGate } from './components/onboardingGate'
 import { StartSaving } from './screens/StartSaving'
 
@@ -37,6 +39,12 @@ function Ada({ children }: { children: ReactNode }) {
 export function App() {
   const location = useLocation()
   const navigate = useNavigate()
+
+  // Start the realtime connection manager once for the whole app
+  useEffect(() => {
+    connectionManager.start()
+    return () => connectionManager.stop()
+  }, [])
 
   // The backend rejected the token: sign in to Adawise again
   useEffect(() => {
@@ -92,6 +100,7 @@ export function App() {
           </Routes>
         </motion.div>
       </AnimatePresence>
+      {import.meta.env.DEV && <DevIndicator />}
     </div>
   )
 }

@@ -1,6 +1,8 @@
 // Adawise backend ↔ app: maps API payloads into the app's own types (so screens don't change)
 // and wraps the calls each screen makes. Results land in the stores in goalStore.ts.
-import { api, ApiError, auth, firstDetail, fromMoney, list, toMoney, waitForPayment, type ApiUser, type PaymentAttempt } from './api'
+import { api, ApiError, auth, firstDetail, fromMoney, list, toMoney, type ApiUser, type PaymentAttempt } from './api'
+import { connectionManager } from '../realtime/connectionManager'
+import { waitForPaymentRT } from '../realtime/paymentWaiter'
 import { ghs, type Relationship, type Activity, type SupportedGoal, type Circle, type Frequency, type Goal, type GoalType, type Notice, type Partner } from './demoData'
 import { firstName, initials, iso, isPhone, toE164 } from './format'
 import { badgeStore, circleInviteStore, circleStore, contactStore, goalStore, noticeStore, pocketStore, prefsStore, profileStore, saveMeStore, supportStore, walletStore, type WalletEntry } from './goalStore'
@@ -244,6 +246,7 @@ export async function signIn(phone: string, name: string): Promise<ApiUser> {
   const res = await api.post<SessionResponse>('/auth/session', { phone, name })
   const user = { user_id: res.user_id, phone: res.phone, name: res.name }
   auth.set(res.token, user)
+  connectionManager.openFor()
   return user
 }
 
@@ -768,7 +771,7 @@ export async function inviteToCircle(circleId: string, people: Person[]) {
 export async function withdrawFromCircle(circle: Circle, amount: number) {
   if (!circle.myGoalId) throw new ApiError("Your goal in this circle isn't ready yet. Try again in a moment.", 400)
   const p = await api.post<PaymentAttempt>(`/goals/${circle.myGoalId}/withdrawals/`, { amount: toMoney(amount) }, { idempotent: true })
-  await waitForPayment(p)
+  await waitForPaymentRT(p)
   await Promise.all([refreshCircle(circle.id), refreshWallet()])
 }
 
@@ -787,14 +790,14 @@ const isAttempt = (x: unknown): x is PaymentAttempt => !!x && typeof x === 'obje
 /** Deposit: MoMo → Adawise wallet */
 export async function depositToWallet(amount: number) {
   const p = await api.post<PaymentAttempt>('/wallet/topups/', { amount: toMoney(amount) }, { idempotent: true })
-  await waitForPayment(p)
+  await waitForPaymentRT(p)
   await refreshWallet()
 }
 
 /** Adawise wallet → MoMo. The server checks the withdrawal PIN (when it has the PIN switched on). */
 export async function withdrawFromWallet(amount: number, pin?: string) {
   const p = await api.post<PaymentAttempt>('/wallet/withdrawals/', { amount: toMoney(amount), ...(pin && { withdrawal_pin: pin }) }, { idempotent: true })
-  await waitForPayment(p)
+  await waitForPaymentRT(p)
   await refreshWallet()
 }
 
@@ -838,7 +841,7 @@ export async function withdrawAvailable(amount: number, pin?: string) {
       const p = part.goalId
         ? await api.post<PaymentAttempt>(`/goals/${part.goalId}/withdrawals/`, { amount: toMoney(part.amount) }, { idempotent: true })
         : await api.post<PaymentAttempt>('/wallet/withdrawals/', { amount: toMoney(part.amount), ...(pin && { withdrawal_pin: pin }) }, { idempotent: true })
-      await waitForPayment(p)
+      await waitForPaymentRT(p)
     }
   } catch (e) {
     const sent = plan.parts.slice(0, plan.done).reduce((t, p) => t + p.amount, 0)
@@ -857,7 +860,7 @@ export async function withdrawAvailable(amount: number, pin?: string) {
 /** Goal → MoMo (lock rules are enforced by the backend) */
 export async function withdrawFromGoal(goalId: string, amount: number) {
   const p = await api.post<PaymentAttempt>(`/goals/${goalId}/withdrawals/`, { amount: toMoney(amount) }, { idempotent: true })
-  await waitForPayment(p)
+  await waitForPaymentRT(p)
   await Promise.all([refreshGoal(goalId), refreshWallet()])
 }
 
@@ -871,7 +874,7 @@ type ContributionResult = { amount?: string; capped?: boolean; requested_amount?
 export async function contributeToGoal(goalId: string, amount: number): Promise<number> {
   const res = await api.post<ContributionResult>(`/goals/${goalId}/contributions/`, { amount: toMoney(amount), source: 'momo' }, { idempotent: true })
   const attempt = isAttempt(res) ? res : isAttempt(res?.payment_attempt) ? res.payment_attempt : null
-  if (attempt) await waitForPayment(attempt)
+  if (attempt) await waitForPaymentRT(attempt)
   const taken = fromMoney(attempt?.amount ?? res?.amount) || amount
   // The server may have moved a safety slice from the goal into the pocket
   await Promise.all([refreshGoal(goalId), refreshWallet(), refreshPocket().catch(() => undefined)])

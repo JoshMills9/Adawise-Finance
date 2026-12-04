@@ -15,6 +15,7 @@ import {
 } from "./demoData"
 import { iso, toE164, todayIso, uid } from './format'
 import { api, auth } from './api'
+import { connectionManager } from '../realtime/connectionManager'
 
 export function createStore<T>(key: string, seed: T, migrate?: (raw: unknown) => T) {
   const listeners = new Set<() => void>()
@@ -133,6 +134,7 @@ const wallet = createStore<WalletState>('adawise.api.wallet', { balance: 0, acti
 
 export const walletStore = {
   replace: (w: WalletState) => wallet.set(w),
+  setBalance: (b: number) => wallet.set({ ...wallet.get(), balance: b }),
   /** Deposit from the MoMo wallet */
   deposit(amount: number) {
     const w = wallet.get()
@@ -317,6 +319,7 @@ export function signOutAdawise() {
   // Revoke the token on the server too; the request takes the token before it's cleared below
   if (auth.isSignedIn()) void api.post('/auth/logout').catch(() => undefined)
   auth.clear()
+  connectionManager.closeFor()
   goalStore.reset()
   walletStore.reset()
   circleStore.reset()

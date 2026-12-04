@@ -59,11 +59,11 @@ import { PocketSheet } from '../components/pocket'
 import { AddContact, SaveTogetherLink } from '../components/contacts'
 import { EditInviteSheet, RelationshipPicker } from '../components/editInvite'
 import { ApiError } from '../lib/api'
-import { removePartner, resendPartnerInvite, editPartnerInvite, withdrawAllAndClose, askPartners, cancelSaveMe, type SaveMeStatus, contributeToGoal, errorText, invitePartner, refreshGoal, refreshSaveMe, saveMeRequest, updateGoalSettings, withdrawFromGoal, makeGoalInterestFree, setGoalSlice } from '../lib/adawise'
+import { removePartner, resendPartnerInvite, editPartnerInvite, withdrawAllAndClose, askPartners, cancelSaveMe, type SaveMeStatus, contributeToGoal, errorText, invitePartner, refreshGoal, refreshSaveMe, saveMeRequest, updateGoalSettings, withdrawFromGoal, setGoalSlice } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
-import { CheckMark, Glyph } from '../components/goalIcons'
+import { Glyph } from '../components/goalIcons'
 
-type SheetName = null | 'deposit' | 'withdraw' | 'locked' | 'saveme' | 'partner' | 'close' | 'interest'
+type SheetName = null | 'deposit' | 'withdraw' | 'locked' | 'saveme' | 'partner' | 'close'
 
 const TYPE_ICON: Record<Goal['type'], Icon> = { flexible: DropletIcon, 'goal-locked': LockIcon, 'time-locked': ClockIcon }
 
@@ -260,21 +260,7 @@ export function GoalDetail() {
             </>
           )}
 
-          {SHOW_EMERGENCY && <EmergencySection goal={goal} locked={!rule.allowed} toast={toast} />}
-
-          {/* Milestones */}
-          <SectionTitle title="Milestones" />
-          <Milestones goal={goal} />
-          <div className={`${card} mt-3`}>
-            <ToggleRow
-              title="Earn milestone interest"
-              desc={goal.earnsInterest !== false ? 'Paid upfront at each milestone' : "This goal is interest-free. Interest can't be turned back on for this goal."}
-              on={goal.earnsInterest !== false}
-              // One way only: switching off asks first, and there's no switching back on
-              onChange={(v) => !v && setSheet('interest')}
-              disabled={goal.earnsInterest === false}
-            />
-          </div>
+          {SHOW_EMERGENCY && <EmergencySection goal={goal} toast={toast} />}
 
           {/* Partners */}
           <SectionTitle title="Accountability partners" action={<span className="text-[13px] text-muted">{goal.partners?.length ?? 0} of {MAX_PARTNERS}</span>} />
@@ -398,19 +384,6 @@ export function GoalDetail() {
           Keep saving
         </button>
       </Sheet>
-      <ConfirmSheet
-        open={sheet === 'interest'}
-        title="Make this goal interest-free?"
-        text="It still reaches its 3, 6, 9 and 12-month milestones, but won't earn interest at them. Interest can't be turned back on for this goal."
-        confirmLabel="Make it interest-free"
-        busyTitle="Updating your goal…"
-        run={() => makeGoalInterestFree(goal.id)}
-        onClose={() => setSheet(null)}
-        onDone={() => {
-          setSheet(null)
-          toast(`${goal.name} is now interest-free`)
-        }}
-      />
       <ConfirmSheet
         open={sheet === 'close'}
         title={`Close ${goal.name}?`}
@@ -785,7 +758,7 @@ function Action({ icon: I, label, onClick, badge, muted, divider, disabled }: { 
 }
 
 /** Safety slice for this goal, the shared emergency pocket, and any emergency in progress */
-function EmergencySection({ goal, locked, toast }: { goal: Goal; locked: boolean; toast: (msg: string) => void }) {
+function EmergencySection({ goal, toast }: { goal: Goal; toast: (msg: string) => void }) {
   const navigate = useNavigate()
   const state = useEmergencyState()
   const pocket = usePocket()
@@ -862,66 +835,11 @@ function EmergencySection({ goal, locked, toast }: { goal: Goal; locked: boolean
           <Progress value={(pocket.balance / pocket.cap) * 100} />
           <p className="text-[12.5px] text-muted">Shared by all your goals. Stops growing at your {ghs(pocket.cap, 0)} limit. Tap to change it.</p>
         </button>
-        {locked && goal.saved > 0 && active?.status !== 'cooling' && (
-          <button type="button" onClick={() => navigate(`/adawise/goal/${goal.id}/emergency`)} className="flex w-full items-center justify-between px-4 py-[14px] text-left active:bg-[#f7f9f9]">
-            <span>
-              <span className="block text-[15px] font-semibold text-ink">I have an emergency</span>
-              <span className="block text-[13px] text-muted">
-                {active?.status === 'released' ? "This goal's emergency withdrawal is used. Your pocket is still there" : 'Pocket first, then one protected withdrawal from this goal'}
-              </span>
-            </span>
-            <span className="text-dot">
-              <ChevronRight size={18} />
-            </span>
-          </button>
-        )}
       </div>
     </>
   )
 }
 
-function Milestones({ goal }: { goal: Goal }) {
-  // The API's milestone progress wins; until it loads, work it out from the start date
-  const months = goal.milestones?.months ?? monthsSince(goal.createdAt)
-  const interest = goal.milestones?.interest ?? (goal.activity ?? []).filter((a) => a.kind === 'interest').reduce((s, a) => s + a.amount, 0)
-  const reached = (m: number) => (goal.milestones ? goal.milestones.earned.includes(m) : months >= m)
-  const next = MILESTONES.find((m) => !reached(m))
-  const earns = goal.earnsInterest !== false
-  const last = [...MILESTONES].reverse().find(reached)
-  return (
-    <div className={`${card} p-4`}>
-      <div className="relative flex justify-between">
-        <span className="absolute inset-x-[18px] top-[17px] h-[3px] rounded-full bg-[#e6ebec]" />
-        <span
-          className="absolute left-[18px] top-[17px] h-[3px] rounded-full bg-ada transition-[width]"
-          style={{ width: `calc((100% - 36px) * ${Math.min(1, Math.max(0, (months - 3) / 9))})` }}
-        />
-        {MILESTONES.map((m) => {
-          const done = reached(m)
-          return (
-            <div key={m} className="relative flex w-[36px] flex-col items-center">
-              <span className={`grid size-[36px] place-items-center rounded-full text-[13px] font-bold ring-4 ring-white ${done ? 'bg-ada text-white' : 'bg-[#e6ebec] text-muted'}`}>
-                {done ? <CheckMark size={16} /> : m}
-              </span>
-              <span className="mt-2 whitespace-nowrap text-[12px] text-muted">{m} months</span>
-            </div>
-          )
-        })}
-      </div>
-      <p className="mt-4 text-[13.5px] leading-relaxed text-ink">
-        {next ? (
-          <>
-            {reached(3) ? 'Savings are in a fixed deposit. ' : ''}{!earns && last ? `${last}-month milestone reached. ` : ''}Next milestone in <b>{Math.max(1, next - months)} month{Math.max(1, next - months) === 1 ? '' : 's'}</b>.
-            {earns ? ' Keep saving to earn interest, paid upfront.' : ''}
-          </>
-        ) : (
-          'All milestones reached. Brilliant consistency!'
-        )}
-      </p>
-      {earns && interest > 0 && <p className="mt-2 text-[13px] font-semibold text-ada-dark">Interest paid upfront so far: {ghs(interest)}</p>}
-    </div>
-  )
-}
 
 const KIND: Record<Activity['kind'], { label: string; sign: 1 | -1 | 0; icon: ReactNode }> = {
   deposit: { label: 'Deposit', sign: 1, icon: <PlusIcon size={18} /> },
