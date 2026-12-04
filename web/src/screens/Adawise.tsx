@@ -14,7 +14,6 @@ import {
   FlagIcon,
   LifebuoyIcon,
   LockIcon,
-  PlusIcon,
   UsersIcon,
   WalletIcon,
 } from '../components/icons'
@@ -38,7 +37,7 @@ import { Glyph } from '../components/goalIcons'
 import { CircleInvites } from '../components/circleInvites'
 import { MoneySheet, Progress, Radio, Sheet, PrimaryButton } from '../components/ada'
 import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
-import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
+import { contributeToGoal, errorText, refreshAdawise, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
 import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet } from "../lib/goalStore"
 
 const ADA_DARK = '#12212F'
@@ -75,7 +74,6 @@ export function Adawise() {
   const locked = wallet.summary?.locked ?? computed.locked
   const available = wallet.summary?.available ?? computed.available + wallet.balance
   const canWithdraw = available > 0 || pocketHeld > 0
-  const [depositing, setDepositing] = useState(false)
   const money = (n: number) => (hidden ? 'GHS ****' : ghs(n))
   useEffect(() => {
     refreshAdawise().catch((e) => toast(errorText(e)))
@@ -148,21 +146,13 @@ export function Adawise() {
             </div>
           </div>
 
-          {/* Deposit / Withdraw */}
-          <div className="grid grid-cols-2 border-t border-[#e6e6e6]">
-            <button
-              type="button"
-              onClick={() => setDepositing(true)}
-              className="ada-action-btn flex items-center justify-center gap-[8px] text-ada active:bg-[#f7f9f9]"
-            >
-              <PlusIcon size={17} />
-              <span className="ada-action-span font-semibold">Deposit</span>
-            </button>
+          {/* Withdraw */}
+          <div className="border-t border-[#e6e6e6]">
             <button
               type="button"
               disabled={!canWithdraw}
               onClick={() => setWithdrawing(true)}
-              className="ada-action-btn flex items-center justify-center gap-[8px] border-l border-[#e6e6e6] text-ada active:bg-[#f7f9f9] disabled:text-[#a3adae] disabled:active:bg-transparent"
+              className="ada-action-btn flex w-full items-center justify-center gap-[8px] text-ada active:bg-[#f7f9f9] disabled:text-[#a3adae] disabled:active:bg-transparent"
             >
               <CashOutIcon size={17} />
               <span className="ada-action-span font-semibold">Withdraw</span>
@@ -322,20 +312,6 @@ export function Adawise() {
         onDone={(amt) => {
           toast(`${ghs(amt)} saved to ${paying?.name}`)
           setPaying(null)
-        }}
-      />
-      {/* Deposit: MoMo wallet → Adawise wallet (counts towards Available) */}
-      <MoneySheet
-        open={depositing}
-        mode="deposit"
-        title="Deposit"
-        to="Wallet"
-        suggestions={[50, 100, 200, 500]}
-        run={depositToWallet}
-        onClose={() => setDepositing(false)}
-        onDone={(amt) => {
-          toast(`${ghs(amt)} added to your Adawise wallet`)
-          setDepositing(false)
         }}
       />
       {/* Withdraw: pick where the money comes from, then the usual withdraw flow */}
