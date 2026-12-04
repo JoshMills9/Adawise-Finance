@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react'
+import { useState, type ComponentType, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { DEMO_DISABLED, PillButton, TextButton, useToast } from '../components/ui'
@@ -76,7 +76,10 @@ export function Home() {
           />
 
           {/* Top row */}
-          <div className="relative flex items-center justify-between px-[18px] pt-[calc(env(safe-area-inset-top)+10px)]">
+          <div
+            className="app-topbar relative flex items-center justify-between px-[18px] pt-[calc(env(safe-area-inset-top)+10px)]"
+            style={{ '--tp': '10px' } as CSSProperties}
+          >
             <button type="button" aria-label="Profile" onClick={() => setProfileOpen(true)} className="text-yellow active:opacity-60">
               <ProfileIcon size={30} />
             </button>

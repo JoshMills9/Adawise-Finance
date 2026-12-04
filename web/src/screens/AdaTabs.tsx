@@ -64,8 +64,8 @@ export function AdaTabBar({ inline = false }: { inline?: boolean }) {
 function TabHeader({ title, subtitle, action, children }: { title: string; subtitle: string; action?: ReactNode; children?: ReactNode }) {
   return (
     <header
-      className="ada-card-gradient shrink-0 px-4 pb-12 pt-[calc(env(safe-area-inset-top)+32px)] text-white"
-      style={{ borderBottomLeftRadius: '50% 22px', borderBottomRightRadius: '50% 22px' }}
+      className="ada-card-gradient app-topbar shrink-0 px-4 pb-12 pt-[calc(env(safe-area-inset-top)+32px)] text-white"
+      style={{ borderBottomLeftRadius: '50% 22px', borderBottomRightRadius: '50% 22px', '--tp': '32px' } as CSSProperties}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
@@ -315,14 +315,14 @@ export function ProfileTab() {
   return (
     <TabScreen>
       <header
-        className="ada-card-gradient relative shrink-0 px-4 pb-8 pt-[calc(env(safe-area-inset-top)+24px)] text-center text-white"
-        style={{ borderBottomLeftRadius: '50% 22px', borderBottomRightRadius: '50% 22px' }}
+        className="ada-card-gradient app-topbar relative shrink-0 px-4 pb-8 pt-[calc(env(safe-area-inset-top)+24px)] text-center text-white"
+        style={{ borderBottomLeftRadius: '50% 22px', borderBottomRightRadius: '50% 22px', '--tp': '24px' } as CSSProperties}
       >
         <button
           type="button"
           aria-label={`Notifications, ${unread} new`}
           onClick={() => navigate('/adawise/notifications')}
-          className="absolute right-2 top-[calc(env(safe-area-inset-top)+6px)] grid size-11 place-items-center text-white active:opacity-60"
+          className="app-bell absolute right-2 top-[calc(env(safe-area-inset-top)+6px)] grid size-11 place-items-center text-white active:opacity-60"
         >
           <BellIcon size={28} />
           {unread > 0 && (

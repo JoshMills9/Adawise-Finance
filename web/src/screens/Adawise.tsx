@@ -88,8 +88,8 @@ export function Adawise() {
       <section className="ada-s1">
         {/* Dark header: 156px bottom padding leaves room for the wallet card to overlap the navy curve */}
         <div
-          className="ada-card-gradient ada-home-hdr"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 20px)' }}
+          className="ada-card-gradient ada-home-hdr app-topbar pt-[calc(env(safe-area-inset-top)+20px)]"
+          style={{ '--tp': '20px' } as CSSProperties}
         >
           <div className="flex w-full items-center justify-between">
             <span className="grid place-items-center">
