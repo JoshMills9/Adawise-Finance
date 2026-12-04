@@ -37,7 +37,7 @@ import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
 import { CircleInvites } from '../components/circleInvites'
 import { MoneySheet, Progress, Radio, Sheet, PrimaryButton } from '../components/ada'
-import { AdaTabBar } from './AdaTabs'
+import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
 import { contributeToGoal, depositToWallet, errorText, refreshAdawise, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
 import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet } from "../lib/goalStore"
 
@@ -83,7 +83,7 @@ export function Adawise() {
   }, [])
 
   return (
-    <div className="font-ada home-adawise ada-home-container bg-[#f4f6f7]">
+    <div className={`font-ada home-adawise ada-home-container bg-[#f4f6f7] ${TAB_BAR_SPACE}`}>
       {/* ---- Section 1: header + wallet card ---- */}
       <section className="ada-s1">
         {/* Dark header: 156px bottom padding leaves room for the wallet card to overlap the navy curve */}
@@ -113,7 +113,7 @@ export function Adawise() {
         </div>
 
         {/* Wallet card: negative top margin pulls it up to overlap the navy curve */}
-        <div className="ada-wallet-card relative flex flex-col overflow-hidden bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]">
+        <div className="ada-wallet-card relative flex flex-col bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]">
           {/* "My savings" tag */}
           <span className="ada-wallet-tag absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] bg-ada px-[12px] py-[5px] font-semibold text-white">
             <WalletIcon size={12} /> My savings
@@ -271,7 +271,7 @@ export function Adawise() {
                   <ChevronRight size={18} />
                 </button>
               </div>
-              <div className="ada-contrib-wrap mx-[18px] overflow-hidden bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+              <div className="ada-contrib-wrap mx-[18px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
                 <ContributionRow
                   goal={topGoal}
                   money={money}
