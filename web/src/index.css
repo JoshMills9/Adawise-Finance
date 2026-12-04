@@ -66,7 +66,7 @@
   }
 }
 
-/* Adawise headers and dark cards; background-color must match theme-color so iOS black-translucent shows no seam */
+/* Adawise headers and dark cards */
 .ada-card-gradient {
   background-color: #0E1F2E;
 }
@@ -75,6 +75,28 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/* Opaque strip docked to the top edge so WebKit samples #0E1F2E for the
+   status bar instead of drawing the iOS 26 system gradient. Fixed height
+   avoids the env(safe-area-inset-top)=0 bug in standalone mode. */
+@media (display-mode: standalone) {
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 52px;
+    background-color: #0E1F2E;
+    pointer-events: none;
+    z-index: 40;
+  }
+}
+
+html,
+body {
+  background-color: #0E1F2E;
 }
 
 body {
