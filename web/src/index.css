@@ -86,9 +86,9 @@ body,
     background-color: #0E1F2E;
   }
   /* env(safe-area-inset-top) reports 0 on iOS 26 standalone — max() ensures a
-     48px floor so each header's colour strip clears the system blur. */
+     24px floor so each header's colour strip clears the system blur. */
   .app-topbar {
-    padding-top: calc(max(env(safe-area-inset-top), 48px) + var(--tp, 0px));
+    padding-top: calc(max(env(safe-area-inset-top), 24px) + var(--tp, 0px));
   }
   /* absolute bell buttons inside .app-topbar need the same floor */
   .app-bell {
