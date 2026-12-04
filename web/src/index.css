@@ -66,9 +66,9 @@
   }
 }
 
-/* Adawise headers and dark cards */
+/* Adawise headers and dark cards; background-color must match theme-color so iOS black-translucent shows no seam */
 .ada-card-gradient {
-  background: #12212f;
+  background-color: #0E1F2E;
 }
 
 html,
