@@ -40,6 +40,17 @@ export default defineConfig(({ mode }) => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'],
           navigateFallbackDenylist: [/^\/api\//],
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+          // Network-first for navigation so a new deploy's index.html is picked up immediately.
+          runtimeCaching: [
+            {
+              urlPattern: ({ request }: { request: Request }) => request.mode === 'navigate',
+              handler: 'NetworkFirst' as const,
+              options: { cacheName: 'html-nav-cache' },
+            },
+          ],
         },
       }),
     ],

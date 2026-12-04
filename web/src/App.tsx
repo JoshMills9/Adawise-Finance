@@ -53,6 +53,7 @@ export function App() {
           // Switching between Adawise tabs swaps in place; everything else slides
           key={isAdaTab(location.pathname) ? 'adawise-tabs' : location.pathname}
           className="absolute inset-0 overflow-y-auto overscroll-contain"
+          style={{ WebkitOverflowScrolling: 'touch' }}
           initial={{ opacity: 0, x: 24 }}
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -24 }}
