@@ -86,9 +86,10 @@ body,
     background-color: #0E1F2E;
   }
   /* env(safe-area-inset-top) reports 0 on iOS 26 standalone — max() ensures a
-     24px floor so each header's colour strip clears the system blur. */
+     10px floor so each header's colour strip clears the system blur on flat-top
+     devices; notched phones still use env(safe-area-inset-top) which is larger. */
   .app-topbar {
-    padding-top: calc(max(env(safe-area-inset-top), 24px) + var(--tp, 0px));
+    padding-top: calc(max(env(safe-area-inset-top), 10px) + var(--tp, 0px));
   }
   /* absolute bell buttons inside .app-topbar need the same floor */
   .app-bell {
@@ -149,7 +150,7 @@ button:disabled {
   border-bottom-right-radius: 26px;
 }
 .ada-home-title { font-size: 20px; }
-.ada-wallet-card { margin: -140px 18px 0; border-radius: 22px; }
+.ada-wallet-card { margin: -118px 18px 0; border-radius: 22px; }
 .ada-wallet-tag { font-size: 12.5px; }
 .ada-balance-wrap { padding-top: 30px; }
 .ada-total-lbl { font-size: 15px; }
