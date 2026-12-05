@@ -280,10 +280,6 @@ function CardsSkeleton({ label, kind }: { label: string; kind: 'goal' | 'circle'
   )
 }
 
-function GroupTitle({ children }: { children: ReactNode }) {
-  return <h2 className="mt-2 text-[13px] font-semibold uppercase tracking-wide text-muted first:mt-0">{children}</h2>
-}
-
 /* ---------- Circles tab ---------- */
 
 type CircleFilter = 'all' | Frequency | 'done'
