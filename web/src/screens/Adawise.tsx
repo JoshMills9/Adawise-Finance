@@ -138,7 +138,7 @@ export function Adawise() {
             onClick={() => setHidden((h) => !h)}
             className="absolute right-[14px] top-[10px] text-ada-dark active:opacity-60"
           >
-            {hidden ? <EyeIcon size={18} /> : <EyeOffIcon size={18} />}
+            {hidden ? <EyeIcon size={30} /> : <EyeOffIcon size={30} />}
           </button>
 
           {/* Balance */}
