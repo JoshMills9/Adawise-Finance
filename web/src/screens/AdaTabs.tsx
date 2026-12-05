@@ -33,7 +33,7 @@ export function AdaTabBar({ inline = false }: { inline?: boolean }) {
       aria-label="Adawise"
       className={`ada-tab-nav ${inline ? 'shrink-0' : 'fixed inset-x-0 bottom-0'} z-20 rounded-t-[20px] bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.08)]`}
     >
-      <div className="flex pb-[env(safe-area-inset-bottom)]">
+      <div className="flex pb-[max(12px,env(safe-area-inset-bottom))]">
         {ADA_TABS.map(({ to, label, icon: I }) => {
           const active = pathname === to
           return (
