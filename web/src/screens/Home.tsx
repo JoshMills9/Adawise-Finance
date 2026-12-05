@@ -204,7 +204,7 @@ function ProfileSheet({
             role="dialog"
             aria-modal="true"
             aria-label="Profile"
-            className="absolute inset-x-0 bottom-0 z-50 rounded-t-[24px] bg-white px-5 pb-[max(28px,env(safe-area-inset-bottom))] pt-3"
+            className="pwa-pb absolute inset-x-0 bottom-0 z-50 rounded-t-[24px] bg-white px-5 pb-[max(28px,env(safe-area-inset-bottom))] pt-3"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -248,7 +248,7 @@ function BottomNav({ onDisabled }: { onDisabled: () => void }) {
   )
 
   return (
-    <nav className="absolute inset-x-0 bottom-0 z-20 rounded-t-[20px] bg-white pb-[max(26px,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+    <nav className="pwa-pb absolute inset-x-0 bottom-0 z-20 rounded-t-[20px] bg-white pb-[max(26px,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
       <div className="flex items-start">
         {item('Home', HomeIcon, true)}
         {item('Transfers', TransfersIcon)}

@@ -107,6 +107,18 @@ body,
   .app-bell {
     top: calc(max(env(safe-area-inset-top), 48px) + 6px);
   }
+  /* Bottom-anchored bars/buttons: in a home-screen PWA the screen is 100lvh (full
+     height) and env(safe-area-inset-bottom) reports 0, so buttons slip under the
+     home indicator and look clipped. Give them real clearance here only — a browser
+     tab reports the inset correctly, so it keeps its own (smaller) inline padding. */
+  .pwa-pb {
+    padding-bottom: calc(max(env(safe-area-inset-bottom), 24px) + 44px);
+  }
+  /* The tab bar's white surface must still reach the bottom edge, so lift its
+     contents with extra padding inside the bar rather than a separate class. */
+  .ada-tab-nav {
+    padding-bottom: calc(max(env(safe-area-inset-bottom), 26px) + 44px);
+  }
 }
 
 html,

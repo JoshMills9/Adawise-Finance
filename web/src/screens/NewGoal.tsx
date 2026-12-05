@@ -219,7 +219,7 @@ export function NewGoal() {
       </div>
 
       {/* Footer actions */}
-      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
+      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pwa-pb pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
         <PrimaryButton
           disabled={!valid}
           onClick={() => {
@@ -705,7 +705,7 @@ function Success({ goal, deposit, onDone }: { goal: Goal; deposit: number; onDon
         </div>
       </div>
 
-      <div className="px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
+      <div className="pwa-pb px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
         <PrimaryButton onClick={onDone}>Go to my goals</PrimaryButton>
       </div>
     </div>

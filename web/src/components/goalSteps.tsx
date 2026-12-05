@@ -570,7 +570,7 @@ export function GoalSuccess({ goal, deposit, onDone }: { goal: Goal; deposit: nu
         </div>
       </div>
 
-      <div className="px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
+      <div className="pwa-pb px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
         <PrimaryButton onClick={onDone}>Go to my goals</PrimaryButton>
       </div>
     </div>

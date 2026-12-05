@@ -430,7 +430,7 @@ export function SuccessScreen({ title, subtitle, rows, action, onAction }: { tit
           </div>
         )}
       </div>
-      <div className="px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
+      <div className="pwa-pb px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
         <PrimaryButton onClick={onAction}>{action}</PrimaryButton>
       </div>
     </div>
@@ -468,7 +468,7 @@ export function Sheet({ open, onClose, label, children }: { open: boolean; onClo
             role="dialog"
             aria-modal="true"
             aria-label={label}
-            className="font-ada absolute inset-x-0 bottom-0 z-50 max-h-[90%] overflow-y-auto rounded-t-[24px] bg-white px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-3"
+            className="font-ada absolute inset-x-0 bottom-0 z-50 max-h-[90%] overflow-y-auto rounded-t-[24px] bg-white px-5 pwa-pb pb-[max(24px,env(safe-area-inset-bottom))] pt-3"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
