@@ -1,3 +1,4 @@
+import { ensureOrThrow, type Resource } from '../lib/sync'
 import { useEffect, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { MIN_FIRST_DEPOSIT, onboarding } from '../lib/onboarding'
 import { useNavigate } from 'react-router-dom'
@@ -37,7 +38,7 @@ import { Glyph } from '../components/goalIcons'
 import { CircleInvites } from '../components/circleInvites'
 import { MoneySheet, Progress, Radio, Sheet, PrimaryButton } from '../components/ada'
 import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
-import { contributeToGoal, errorText, refreshAdawise, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
+import { contributeToGoal, errorText, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
 import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet } from "../lib/goalStore"
 
 const ADA_DARK = '#12212F'
@@ -47,12 +48,22 @@ type Icon = ComponentType<{ size?: number; style?: CSSProperties }>
 /** The swipeable highlight cards (Save Me left, fixed deposits, WiseBadges, circles) */
 const SHOW_HIGHLIGHTS = false
 
+/** What the home screen reads: totals and next contributions (goals, wallet), circle invites, the bell, the pocket for withdraw */
+const HOME_DATA: Resource[] = [
+  'goals',
+  'wallet',
+  'circleInvites',
+  'notices',
+  ...(SHOW_EMERGENCY ? (['pocket'] as const) : []),
+  ...(SHOW_HIGHLIGHTS ? (['saveme', 'badges', 'circles'] as const) : []),
+]
+
 /** Adawise home tab: wallet card (Save / Withdraw) → quick actions → next contributions */
 export function Adawise() {
   useThemeColor(ADA_DARK)
   const navigate = useNavigate()
   const [toast, toastNode] = useToast()
-  const [hidden, setHidden] = useState(false)
+  const [hidden, setHidden] = useState(true) // amounts start hidden; the eye shows them
   const goals = useGoals()
   const circles = useCircles()
   const saveMe = useSaveMe()
@@ -75,13 +86,17 @@ export function Adawise() {
   const available = wallet.summary?.available ?? computed.available + wallet.balance
   const canWithdraw = available > 0 || pocketHeld > 0
   const money = (n: number) => (hidden ? 'GHS ****' : ghs(n))
+  const [loading, setLoading] = useState(true)
   useEffect(() => {
-    refreshAdawise().catch((e) => toast(errorText(e)))
+    // Only what this screen shows, and only if stale: cached data is on screen meanwhile
+    ensureOrThrow(HOME_DATA)
+      .catch((e: unknown) => toast(errorText(e)))
+      .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return (
-    <div className={`font-ada home-adawise ada-home-container bg-[#f4f6f7] ${TAB_BAR_SPACE}`}>
+    <div className={`font-ada home-adawise ada-home-container min-h-full bg-[#f4f6f7] ${TAB_BAR_SPACE}`}>
       {/* ---- Section 1: header + wallet card ---- */}
       <section className="ada-s1">
         {/* Dark header: 156px bottom padding leaves room for the wallet card to overlap the navy curve */}
@@ -113,7 +128,7 @@ export function Adawise() {
         {/* Wallet card: negative top margin pulls it up to overlap the navy curve */}
         <div className="ada-wallet-card relative flex flex-col bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]">
           {/* "My savings" tag */}
-          <span className="ada-wallet-tag absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] bg-ada px-[10px] py-[4px] font-semibold text-white">
+          <span className="ada-wallet-tag absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] rounded-tl-[inherit] bg-ada px-[10px] py-[4px] font-semibold text-white">
             <WalletIcon size={12} /> My savings
           </span>
           {/* Eye toggle */}
@@ -249,7 +264,8 @@ export function Adawise() {
           const topGoal = sorted[0]
           const secondGoal = sorted[1]
           const thirdGoal = sorted[2]
-          if (!topGoal) return null
+          // First load with nothing cached yet: hold the space with a skeleton
+          if (!topGoal) return loading ? <NextContributionsSkeleton /> : null
           return (
             <>
               <div className="ada-next-head flex items-center justify-between">
@@ -488,6 +504,35 @@ export function GoalCard({ goal: g, money, onClick }: { goal: Goal; money: (n: n
         ) : null}
       </div>
     </button>
+  )
+}
+
+/** Placeholder for the Next contributions section while goals load */
+function NextContributionsSkeleton() {
+  const bar = 'animate-pulse rounded-full bg-[#e6eaec]'
+  const row = (extra = '') => (
+    <div className={`ada-contrib-wrap mx-[18px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.06)] ${extra}`}>
+      <div className="ada-contrib-row flex items-center gap-3">
+        <span className="ada-contrib-icon shrink-0 animate-pulse bg-[#e6eaec]" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className={`${bar} h-[12px] w-[55%]`} />
+          <div className={`${bar} h-[10px] w-[35%]`} />
+        </div>
+        <div className={`${bar} h-[12px] w-[56px] shrink-0`} />
+        <div className="h-[38px] w-[58px] shrink-0 animate-pulse rounded-full bg-[#e6eaec]" />
+      </div>
+    </div>
+  )
+  return (
+    <div aria-busy="true" aria-label="Loading next contributions">
+      <div className="ada-next-head flex items-center justify-between">
+        <div className={`${bar} my-[13px] h-[14px] w-[150px]`} />
+        <div className={`${bar} h-[12px] w-[70px]`} />
+      </div>
+      {row()}
+      {row('ada-contrib-second mt-[10px]')}
+      {row('ada-contrib-third mt-[10px]')}
+    </div>
   )
 }
 

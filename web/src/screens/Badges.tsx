@@ -7,7 +7,7 @@ import { ADA_DARK, DetailHeader, HeartIcon, Progress, Sheet, card, goBack } from
 import { BadgeIcon, ChevronRight, LifebuoyIcon, LockIcon, UsersIcon, VaultIcon } from '../components/icons'
 import { CheckCircle } from '../components/goalIcons'
 import { ghs, shortDate, type Badge, type BadgeIconName } from '../lib/demoData'
-import { useBadges, useGoals } from '../lib/goalStore'
+import { useBadgeSummary, useBadges, useGoals } from '../lib/goalStore'
 import { useThemeColor } from '../lib/useThemeColor'
 
 const ICONS: Record<BadgeIconName, (size: number) => ReactNode> = {
@@ -18,7 +18,14 @@ const ICONS: Record<BadgeIconName, (size: number) => ReactNode> = {
 }
 
 const pctOf = (b: Badge) => Math.min(100, Math.round((b.progress.now / b.progress.of) * 100))
-const progressText = (b: Badge) => `${b.progress.now} of ${b.progress.of} ${b.progress.unit}`
+// API progress can be a fraction of a month: say it in days or weeks under a month, whole months after
+function progressText(b: Badge) {
+  const { now, of, unit } = b.progress
+  if (unit !== 'months') return `${now} of ${of} ${unit}`
+  const days = Math.round(Math.max(0, now) * 30.4)
+  const done = days < 14 ? `${days} day${days === 1 ? '' : 's'}` : now < 1 ? `${Math.round(days / 7)} weeks` : `${Math.floor(now)} month${Math.floor(now) === 1 ? '' : 's'}`
+  return `${done} of ${of} months`
+}
 
 export function Badges() {
   useThemeColor(ADA_DARK)
@@ -30,12 +37,14 @@ export function Badges() {
   const saver = badges.filter((b) => b.group === 'saver')
   const partner = badges.filter((b) => b.group === 'partner')
   const earned = badges.filter((b) => b.earned).length
-  const interest = goals.flatMap((g) => g.activity ?? []).filter((a) => a.kind === 'interest').reduce((t, a) => t + a.amount, 0)
+  const summary = useBadgeSummary()
+  // The API's total wins; until it loads, add up the interest in the goals' activity
+  const interest = summary?.interestPaid ?? goals.flatMap((g) => g.activity ?? []).filter((a) => a.kind === 'interest').reduce((t, a) => t + a.amount, 0)
   const next = saver.find((b) => !b.earned)
 
   return (
     <div className="font-ada relative flex h-full flex-col bg-[#f4f6f7]">
-      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(32px+env(safe-area-inset-bottom))]">
+      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(40px+env(safe-area-inset-bottom))]">
         <DetailHeader title="WiseBadges" onBack={() => goBack(navigate, '/adawise/profile')}>
           <div className="flex flex-col items-center px-6 pb-10 pt-2 text-center">
             <span className="grid size-[76px] place-items-center rounded-full bg-white/10 ring-1 ring-white/20">

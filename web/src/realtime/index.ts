@@ -1,89 +1,68 @@
 // Wires the connection manager to the app's data layer.
 // Imported once at the app root (App.tsx); the side effects register the handlers.
+// Each event refreshes only the data it changed (see EVENT_AFFECTS in lib/sync.ts).
 import { fromMoney } from '../lib/api'
-import { noticeStore, walletStore } from '../lib/goalStore'
-import { refreshAdawise, refreshCircle, refreshGoal, refreshNotices, refreshSaveMe, refreshWallet } from '../lib/adawise'
+import { goalStore, noticeStore, walletStore } from '../lib/goalStore'
+import { refreshNotices } from '../lib/adawise'
+import { ON_CONNECT, refresh, refreshForEvent } from '../lib/sync'
 import { connectionManager } from './connectionManager'
 import type { Notice } from '../lib/demoData'
 
 export { connectionManager } from './connectionManager'
 export { waitForPaymentRT } from './paymentWaiter'
 
-// After every connect, refetch core data once (at-most-once delivery guarantee)
+// After every connect, refetch what may have changed while disconnected (at-most-once delivery guarantee).
+// Only the core data the main screens show; anything else refreshes when its screen opens and finds it stale.
 connectionManager.setOnConnectCallback(() => {
-  void refreshAdawise().catch(() => undefined)
+  for (const r of ON_CONNECT) void refresh(r, {}, { maxAge: 0 }).catch(() => undefined)
 })
 
-// Periodic heartbeat: refetch wallet + home summary every 5 min while connected
+// Periodic heartbeat while connected: balances only, and only if nothing refreshed them recently
 connectionManager.setStalenessCallback(() => {
-  void refreshWallet().catch(() => undefined)
+  void refresh('wallet').catch(() => undefined)
 })
 
-// Handle payment events: update wallet balance optimistically, then refetch
+const sliceOn = (goalId?: string | null) => !!goalId && (goalStore.all().find((g) => g.id === goalId)?.slicePercent ?? 0) > 0
+
+// Payment events: show the new wallet balance at once, then refetch what's older than the action's own refresh
 connectionManager.onPaymentEvent((event) => {
-  const { goal_id, wallet_balance } = event.data
+  const { goal_id, circle_id, wallet_balance } = event.data
 
   if (event.type === 'payment.settled' && wallet_balance !== undefined) {
     walletStore.setBalance(fromMoney(wallet_balance))
   }
 
-  void refreshWallet().catch(() => undefined)
-  if (goal_id) void refreshGoal(goal_id).catch(() => undefined)
+  void refreshForEvent(event.type, { goalId: goal_id ?? undefined, circleId: circle_id ?? undefined }, { slice: sliceOn(goal_id) })
 })
 
-// Handle all other named events
+// Everything else other people or the server did
 connectionManager.onAppEvent((event) => {
   const d = event.data
+  const goalId = (d.goal_id as string | null | undefined) ?? undefined
+  const circleId = (d.circle_id as string | null | undefined) ?? undefined
 
-  switch (event.type) {
-    case 'notification.new': {
-      const text = (d.body ?? d.title) as string
-      const deepLinkType = d.deep_link_type as string | null
-      const deepLinkId = d.deep_link_id as string | null
-      const kind: Notice['kind'] =
-        deepLinkType === 'saveme' ? 'saveme'
-        : deepLinkType === 'circle' ? 'circle'
-        : 'money'
-      const link =
-        deepLinkType === 'goal' && deepLinkId ? `/adawise/goal/${deepLinkId}`
-        : deepLinkType === 'circle' && deepLinkId ? `/adawise/circle/${deepLinkId}`
-        : undefined
-      noticeStore.push({ kind, text, link })
-      // Full list refetch only while the notifications screen is open
-      if (window.location.pathname === '/adawise/notifications') {
-        void refreshNotices().catch(() => undefined)
-      }
-      break
+  if (event.type === 'notification.new') {
+    const text = (d.body ?? d.title) as string
+    const deepLinkType = d.deep_link_type as string | null
+    const deepLinkId = d.deep_link_id as string | null
+    const kind: Notice['kind'] =
+      deepLinkType === 'saveme' ? 'saveme'
+      : deepLinkType === 'circle' ? 'circle'
+      : 'money'
+    const link =
+      deepLinkType === 'goal' && deepLinkId ? `/adawise/goal/${deepLinkId}`
+      : deepLinkType === 'circle' && deepLinkId ? `/adawise/circle/${deepLinkId}`
+      : undefined
+    noticeStore.push({ kind, text, link })
+    // Full list refetch only while the notifications screen is open
+    if (window.location.pathname === '/adawise/notifications') {
+      void refreshNotices().catch(() => undefined)
     }
-
-    case 'saveme.requested':
-    case 'saveme.declined':
-    case 'saveme.closed':
-      void refreshSaveMe().catch(() => undefined)
-      break
-
-    case 'saveme.approved': {
-      void refreshSaveMe().catch(() => undefined)
-      const goalId = d.goal_id as string | undefined
-      if (goalId) void refreshGoal(goalId).catch(() => undefined)
-      break
-    }
-
-    case 'partner.invite.accepted':
-    case 'partner.invite.declined': {
-      const goalId = d.goal_id as string | undefined
-      if (goalId) void refreshGoal(goalId).catch(() => undefined)
-      break
-    }
-
-    case 'circle.member.joined':
-    case 'circle.contribution': {
-      const circleId = d.circle_id as string | undefined
-      if (circleId) void refreshCircle(circleId).catch(() => undefined)
-      break
-    }
-
-    default:
-      if (import.meta.env.DEV) console.debug('[ws] unknown event type:', event.type)
+    return
   }
+
+  if (import.meta.env.DEV && !(event.type in { 'saveme.requested': 1, 'saveme.approved': 1, 'saveme.declined': 1, 'saveme.closed': 1, 'partner.invite.accepted': 1, 'partner.invite.declined': 1, 'circle.member.joined': 1, 'circle.contribution': 1 })) {
+    console.debug('[ws] unknown event type:', event.type)
+  }
+  void refreshForEvent(event.type, { goalId, circleId })
 })

@@ -1,10 +1,11 @@
+import { refresh } from '../lib/sync'
 import { useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BadgeIcon, BellIcon, LifebuoyIcon, PlusIcon, UsersIcon, VaultIcon } from '../components/icons'
 import { ADA_DARK, DetailHeader, EmptyState, HeartIcon, card, goBack } from '../components/ada'
 import { shortDate, type Notice } from '../lib/demoData'
 import { useNotices } from '../lib/goalStore'
-import { markAllNoticesRead, refreshNotices } from '../lib/adawise'
+import { markAllNoticesRead } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
 
 const ICON: Record<Notice['kind'], { icon: ReactNode; tone: string }> = {
@@ -27,7 +28,7 @@ export function Notifications() {
   useEffect(() => {
     let live = true
     let t: ReturnType<typeof setTimeout> | undefined
-    refreshNotices()
+    refresh('notices')
       .catch(() => undefined)
       .finally(() => {
         if (live) t = setTimeout(() => void markAllNoticesRead().catch(() => undefined), 1500)

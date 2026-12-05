@@ -10,10 +10,13 @@ const OPEN = [/^\/adawise\/start$/, /^\/adawise\/new-circle$/, /^\/adawise\/circ
 export function OnboardingGate({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const open = OPEN.some((r) => r.test(pathname)) || onboarding.passed()
-  const [state, setState] = useState<'checking' | 'ok' | 'needed'>(open ? 'ok' : 'checking')
+  // The backend's `onboarded` flag (from sign-in or GET /me) decides with no request at all
+  const known = onboarding.server() === false
+  const [state, setState] = useState<'checking' | 'ok' | 'needed'>(open ? 'ok' : known ? 'needed' : 'checking')
 
   useEffect(() => {
     if (open) return setState('ok')
+    if (onboarding.server() === false) return setState('needed')
     let live = true
     setState('checking')
     checkOnboarding().then(

@@ -24,7 +24,7 @@ import {
   ToggleRow,
 } from './ada'
 import { FREQUENCIES, addMonths, amountOf, cleanAmount, firstName, initials, localPhone, longDate, toE164 } from '../lib/format'
-import { AddContact, SaveTogetherLink } from './contacts'
+import { AddContact, EditContactSheet, SaveTogetherLink } from './contacts'
 import { useContacts } from '../lib/goalStore'
 import { Glyph } from './goalIcons'
 
@@ -361,6 +361,9 @@ export function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Dr
   const add = (c: { name: string; phone: string }) => !full && !has(c.phone) && set({ partners: [...list, { ...c, role: 'supporter' }] })
   const remove = (phone: string) => set({ partners: list.filter((p) => toE164(p.phone) !== toE164(phone)) })
   const toggle = (c: { name: string; phone: string }) => (has(c.phone) ? remove(c.phone) : add(c))
+  const [editing, setEditing] = useState<DraftPartner | null>(null)
+  const saveEdit = (u: { name: string; phone: string }) =>
+    editing && set({ partners: list.map((x) => (toE164(x.phone) === toE164(editing.phone) ? { ...x, name: u.name, phone: u.phone } : x)) })
 
   return (
     <>
@@ -426,6 +429,13 @@ export function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Dr
                     </span>
                     <button
                       type="button"
+                      onClick={() => setEditing(p)}
+                      className="h-8 rounded-full px-3 text-[13px] font-semibold text-ada active:bg-ada-soft"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
                       aria-label={`Remove ${p.name}`}
                       onClick={() => remove(p.phone)}
                       className="grid size-8 place-items-center rounded-full text-muted active:bg-[#eef2f4]"
@@ -451,6 +461,7 @@ export function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Dr
         </div>
       )}
 
+      <EditContactSheet person={editing} taken={list.map((x) => x.phone)} title="Edit partner" onSave={saveEdit} onClose={() => setEditing(null)} />
       <SaveTogetherLink />
     </>
   )
@@ -559,7 +570,7 @@ export function GoalSuccess({ goal, deposit, onDone }: { goal: Goal; deposit: nu
         </div>
       </div>
 
-      <div className="px-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
+      <div className="px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
         <PrimaryButton onClick={onDone}>Go to my goals</PrimaryButton>
       </div>
     </div>

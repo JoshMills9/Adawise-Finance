@@ -171,8 +171,19 @@ async function request<T>(method: string, path: string, { query, body, idempoten
   return data as T
 }
 
+// Identical GETs already in flight share one request (same path + query + signed-in token)
+const inFlightGets = new Map<string, Promise<unknown>>()
+function sharedGet<T>(path: string, query?: Options['query']): Promise<T> {
+  const key = `${memToken ?? ''} ${path}?${JSON.stringify(query ?? {})}`
+  const running = inFlightGets.get(key)
+  if (running) return running as Promise<T>
+  const p = request<T>('GET', path, { query }).finally(() => inFlightGets.delete(key))
+  inFlightGets.set(key, p)
+  return p
+}
+
 export const api = {
-  get: <T>(path: string, query?: Options['query']) => request<T>('GET', path, { query }),
+  get: <T>(path: string, query?: Options['query']) => sharedGet<T>(path, query),
   post: <T>(path: string, body?: unknown, opts: { idempotent?: boolean } = {}) => request<T>('POST', path, { body: body ?? {}, ...opts }),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, { body }),
   delete: <T>(path: string) => request<T>('DELETE', path),
@@ -181,7 +192,7 @@ export const api = {
 export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] }
 
 /** Reads a list endpoint whether it returns a paginated envelope or a plain array (the spec has both) */
-export async function list<T>(path: string, query: Options['query'] = {}, maxPages = 5): Promise<T[]> {
+export async function list<T>(path: string, query: Options['query'] = {}, maxPages = 1): Promise<T[]> {
   const out: T[] = []
   for (let page = 1; page <= maxPages; page++) {
     const data = await api.get<Page<T> | T[]>(path, { page_size: 100, ...query, page })

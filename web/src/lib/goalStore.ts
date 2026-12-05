@@ -1,5 +1,6 @@
 // App stores. Goals, wallet, circles, notifications, Save Me, badges and profile are filled from
 // the Adawise API (lib/adawise.ts) and cached. The partner side (hidden) and loans are local only.
+import { invalidate } from './sync'
 import { useSyncExternalStore } from 'react'
 import {
   computeBadges,
@@ -269,9 +270,22 @@ export const useHasSaveMePin = () => profile.useValue().pinPrint !== null
 
 /* ---------- WiseBadges and profile (from the API) ---------- */
 
-export type ApiBadge = { months: number; earned: boolean; earnedOn?: string; now: number }
+export type ApiBadge = { months: number; name?: string; earned: boolean; earnedOn?: string; now: number }
+export type BadgeSummary = { interestPaid: number }
 const apiBadges = createStore<ApiBadge[] | null>('adawise.api.badges', null)
-export const badgeStore = { replace: (b: ApiBadge[]) => apiBadges.set(b), reset: apiBadges.reset }
+const badgeSummary = createStore<BadgeSummary | null>('adawise.api.badges.summary', null)
+export const badgeStore = {
+  replace: (b: ApiBadge[], summary: BadgeSummary) => {
+    apiBadges.set(b)
+    badgeSummary.set(summary)
+  },
+  reset: () => {
+    apiBadges.reset()
+    badgeSummary.reset()
+  },
+}
+/** Totals from GET /badges (null until it loads) */
+export const useBadgeSummary = () => badgeSummary.useValue()
 
 export type Profile = { name: string; phone: string; totalSaved: number; goals: number; circles: number; loanOwed: number }
 const profileApi = createStore<Profile | null>('adawise.api.profile', null)
@@ -310,6 +324,18 @@ export const contactStore = {
     contacts.set({ ...contacts.get(), [contactOwner()]: [saved, ...rest] })
     return saved
   },
+  /** Fixes a saved contact's name or number; keeps its place in the list */
+  replace(oldPhone: string, c: Contact): Contact {
+    const saved = { name: c.name.trim(), phone: toE164(c.phone) }
+    const old = toE164(oldPhone)
+    const list = contactStore.all()
+    const at = list.findIndex((x) => x.phone === old)
+    const rest = list.filter((x) => x.phone !== old && x.phone !== saved.phone)
+    if (at < 0) rest.unshift(saved)
+    else rest.splice(Math.min(at, rest.length), 0, saved)
+    contacts.set({ ...contacts.get(), [contactOwner()]: rest })
+    return saved
+  },
   reset: contacts.reset,
 }
 export const useContacts = () => contacts.useValue()[contactOwner()] ?? NO_CONTACTS
@@ -320,6 +346,7 @@ export function signOutAdawise() {
   if (auth.isSignedIn()) void api.post('/auth/logout').catch(() => undefined)
   auth.clear()
   connectionManager.closeFor()
+  invalidate()
   goalStore.reset()
   walletStore.reset()
   circleStore.reset()
@@ -365,6 +392,6 @@ export function useBadges() {
   // Saver badges come from the API; which goals reached each milestone is still worked out here
   return all.map((b) => {
     const a = b.group === 'saver' ? api.find((x) => `milestone-${x.months}` === b.id) : undefined
-    return a ? { ...b, earned: a.earned, earnedOn: a.earnedOn ?? b.earnedOn, progress: { ...b.progress, now: a.now } } : b
+    return a ? { ...b, name: a.name || b.name, earned: a.earned, earnedOn: a.earnedOn ?? b.earnedOn, progress: { ...b.progress, now: a.now } } : b
   })
 }

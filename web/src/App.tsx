@@ -18,6 +18,7 @@ import { Notifications } from './screens/Notifications'
 import { ContributionsList, SupportingList } from './screens/Lists'
 import { CirclesTab, GoalsTab, ProfileTab, isAdaTab } from './screens/AdaTabs'
 import { Badges } from './screens/Badges'
+import { EmergencyPocket } from './screens/EmergencyPocket'
 import { Credit } from './screens/Credit'
 import { SHOW_EMERGENCY, SHOW_SAVE_ME_LOAN } from './lib/demoData'
 import { EmergencyWithdraw } from './screens/Emergency'
@@ -93,6 +94,7 @@ export function App() {
             <Route path="/adawise/circles" element={<Ada><CirclesTab /></Ada>} />
             <Route path="/adawise/profile" element={<Ada><ProfileTab /></Ada>} />
             <Route path="/adawise/badges" element={<Ada><Badges /></Ada>} />
+            <Route path="/adawise/pocket" element={SHOW_EMERGENCY ? <Ada><EmergencyPocket /></Ada> : <Navigate to="/adawise" replace />} />
             <Route path="/adawise/loan" element={SHOW_SAVE_ME_LOAN ? <Ada><Credit /></Ada> : <Navigate to="/adawise" replace />} />
             <Route path="/adawise/contributions" element={<Ada><ContributionsList /></Ada>} />
             <Route path="/adawise/supporting" element={<Ada><SupportingList /></Ada>} />
