@@ -200,7 +200,7 @@ button:disabled {
 .ada-contrib-amt { font-size: 16px; }
 .ada-pay-btn { font-size: 14px; padding: 10px 18px; }
 /* Tab bar */
-.ada-tab-nav { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.ada-tab-nav { padding-bottom: max(26px, env(safe-area-inset-bottom)); }
 .ada-tab-btn { padding-top: clamp(10px,1.6dvh,14px); }
 .ada-tab-lbl { font-size: clamp(11px,1.4dvh,12px); }
 
@@ -245,7 +245,7 @@ button:disabled {
   .ada-contrib-date { font-size: 12px; }
   .ada-contrib-amt { font-size: 15px; }
   .ada-pay-btn { font-size: 13px; padding: 9px 15px; }
-  .ada-tab-nav { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .ada-tab-nav { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   .ada-tab-btn { padding-top: 8px; }
   .ada-tab-icon svg { width: 22px; height: 22px; }
   .ada-tab-lbl { font-size: 11px; }

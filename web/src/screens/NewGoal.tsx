@@ -219,7 +219,7 @@ export function NewGoal() {
       </div>
 
       {/* Footer actions */}
-      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
+      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
         <PrimaryButton
           disabled={!valid}
           onClick={() => {

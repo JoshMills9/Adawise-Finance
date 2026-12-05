@@ -148,7 +148,7 @@ export function FlowShell({ title, onBack, children, footer }: { title: string; 
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-5">{children}</div>
-      {footer && <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
+      {footer && <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">{footer}</div>}
     </div>
   )
 }
