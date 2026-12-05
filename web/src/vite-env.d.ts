@@ -8,3 +8,8 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+// Baked in by Vite `define` (see vite.config.ts): the build's git SHA and ISO
+// build time, surfaced by the on-screen build stamp and viewport probe.
+declare const __BUILD_SHA__: string
+declare const __BUILD_TIME__: string

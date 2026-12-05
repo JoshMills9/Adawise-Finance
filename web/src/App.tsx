@@ -28,6 +28,7 @@ import { auth, UNAUTHORIZED_EVENT } from './lib/api'
 import { session } from './lib/session'
 import { connectionManager } from './realtime'
 import { DevIndicator } from './realtime/DevIndicator'
+import { BuildStamp, ViewportProbe } from './components/viewportProbe'
 import { OnboardingGate } from './components/onboardingGate'
 import { StartSaving } from './screens/StartSaving'
 
@@ -105,6 +106,11 @@ export function App() {
         </motion.div>
       </AnimatePresence>
       {import.meta.env.DEV && <DevIndicator />}
+      {/* Temporary iOS viewport diagnostics — remove once chat-shell keyboard
+          behaviour is confirmed. BuildStamp is tiny and always on; ViewportProbe
+          is inert unless the URL carries ?vvdebug=1. */}
+      <BuildStamp />
+      <ViewportProbe />
     </div>
   )
 }

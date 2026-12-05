@@ -265,3 +265,34 @@ button:disabled {
 @media (display-mode: standalone) {
   .ada-tab-nav { padding-bottom: calc(max(env(safe-area-inset-bottom), 26px) + 44px); }
 }
+
+/* ---- Conversational flows (goal / circle / onboarding chat) ----
+   The ChatShell is sized AND positioned to the *visual* viewport by
+   useVisualViewport (see components/chat.tsx): --chat-vh is the visible height and
+   --vv-top is visualViewport.offsetTop. position:fixed + top:var(--vv-top) keeps the
+   header glued to the visible area even when iOS pans the layout viewport on focus;
+   it's contained by #app-shell (which has a transform), so it stays within the
+   phone-width column on desktop rather than spanning the whole window. */
+.chat-shell {
+  position: fixed;
+  left: 0;
+  width: 100%;
+  top: var(--vv-top, 0px);
+  height: var(--chat-vh, 100dvh);
+}
+
+/* The docked composer clears the safe area, and in a home-screen PWA also clears the
+   home indicator — but that extra clearance collapses once the keyboard is up
+   (`data-kb-open`), since the keyboard already covers the indicator, so no dead space
+   opens below the input. */
+.chat-composer {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+@media (display-mode: standalone) {
+  .chat-composer {
+    padding-bottom: calc(max(env(safe-area-inset-bottom), 24px) + 44px);
+  }
+  .chat-shell[data-kb-open] .chat-composer {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}

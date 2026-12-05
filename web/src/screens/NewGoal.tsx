@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { ChatFlow, DiscardSheet } from '../components/chat'
+import { buildGoalChat } from '../components/goalChat'
 import { PartnerGuideLink, PartnerGuideSheet } from '../components/partnerGuide'
 import { RelationshipPicker } from '../components/editInvite'
 import { AnimatePresence, motion } from 'motion/react'
@@ -9,6 +11,7 @@ import { EMERGENCY, sliceTradeOff, usePocket, useSliceChoices } from '../lib/eme
 import { PocketCapPicker } from '../components/pocket'
 import { useToast } from '../components/ui'
 import { contributeToGoal, createGoal, errorText, invitePartner, setPocketBuffer } from '../lib/adawise'
+import { auth } from '../lib/api'
 import { useThemeColor } from '../lib/useThemeColor'
 import { onboarding } from '../lib/onboarding'
 import { Glyph } from '../components/goalIcons'
@@ -21,7 +24,6 @@ import {
   EditLink,
   Field,
   IconButton,
-  Note,
   Option,
   PaymentSheet,
   PeriodChips,
@@ -121,14 +123,20 @@ export function NewGoal() {
     deposit: '',
   })
   const set = (patch: Partial<Draft>) => setD((prev) => ({ ...prev, ...patch }))
-  // If the preference loads after the form opened, follow it until the user picks for themselves
+  // Interest follows the profile preference (no longer asked during goal creation)
   const prefs = usePrefs()
-  const pickedInterest = useRef(false)
   useEffect(() => {
-    if (prefs && !pickedInterest.current) setD((prev) => ({ ...prev, earnsInterest: !prefs.interestFree }))
+    if (prefs) setD((prev) => ({ ...prev, earnsInterest: !prefs.interestFree }))
   }, [prefs])
   // Back to wherever the flow was opened from; Adawise home if opened directly
   const exit = () => goBack(navigate)
+  // Leaving a half-filled goal asks first, so a stray back tap doesn't lose everything
+  const [confirmExit, setConfirmExit] = useState(false)
+  const dirty = () => d.name.trim().length > 0 || amountOf(d.target) > 0 || d.partners.length > 0
+  const tryExit = () => (dirty() ? setConfirmExit(true) : exit())
+  // Chat is the default way to create a goal; the step form stays available via "Use form"
+  const [mode, setMode] = useState<'chat' | 'form'>('chat')
+  const chatSteps = useMemo(() => buildGoalChat({ onPay: () => setPaying(true), userName: firstName(auth.user()?.name ?? '') }), [])
 
   const target = amountOf(d.target)
   const deposit = amountOf(d.deposit)
@@ -150,7 +158,7 @@ export function NewGoal() {
     // Reaching review: suggest one period's saving as the first deposit
     if (to === STEPS.length - 1 && !amountOf(d.deposit)) set({ deposit: String(Math.min(perPeriod, target)) })
   }
-  const back = () => (step === 0 ? exit() : go(step - 1))
+  const back = () => (step === 0 ? tryExit() : go(step - 1))
 
   /** Creates the goal and sends partner invites (once); returns the goal as the app shows it */
   const createOnServer = async (): Promise<Goal> => {
@@ -179,7 +187,46 @@ export function NewGoal() {
     return saved.current
   }
 
-  if (created) return <Success goal={created} deposit={deposit} onDone={exit} />
+  if (created) return <Success goal={created} deposit={deposit} onDone={() => navigate(`/adawise/goal/${created.id}`, { replace: true })} />
+
+  const paySheet = (
+    <PaymentSheet
+      open={paying}
+      amount={deposit}
+      goalName={d.name.trim()}
+      run={async (amt) => {
+        const g = await createOnServer()
+        await contributeToGoal(g.id, amt)
+        onboarding.markDone()
+      }}
+      onCancel={() => setPaying(false)}
+      onApproved={() => {
+        setPaying(false)
+        if (saved.current) setCreated({ ...saved.current, saved: deposit })
+      }}
+    />
+  )
+
+  const discardSheet = (
+    <DiscardSheet
+      open={confirmExit}
+      title="Discard this goal?"
+      text="You haven't finished setting it up. Your details won't be saved."
+      onKeep={() => setConfirmExit(false)}
+      onDiscard={exit}
+    />
+  )
+
+  if (mode === 'chat') {
+    return (
+      <>
+        <ChatFlow title="New goal" onExit={tryExit} onUseForm={() => setMode('form')} steps={chatSteps} d={d} set={set} />
+        {paySheet}
+        {discardSheet}
+        {toastNode}
+      </>
+    )
+  }
 
   return (
     <div className="font-ada relative flex h-full flex-col bg-[#f4f6f7]">
@@ -190,9 +237,9 @@ export function NewGoal() {
             <path d="M15 4 7 12l8 8" />
           </IconButton>
           <h1 className="text-[17px] font-semibold">New goal</h1>
-          <IconButton label="Close" onClick={exit}>
-            <path d="M5 5l14 14M19 5 5 19" />
-          </IconButton>
+          <button type="button" onClick={() => setMode('chat')} className="h-11 rounded-full px-3 text-[14px] font-semibold text-white/90 active:opacity-60">
+            Chat
+          </button>
         </div>
         <StepBar steps={STEPS} step={step} />
       </header>
@@ -210,7 +257,7 @@ export function NewGoal() {
             className="px-4 pb-6 pt-5"
           >
             {step === 0 && <StepGoal d={d} set={set} />}
-            {step === 1 && <StepType d={d} set={set} target={target} onPickInterest={() => (pickedInterest.current = true)} />}
+            {step === 1 && <StepType d={d} set={set} target={target} />}
             {step === 2 && <StepPlan d={d} set={set} perPeriod={perPeriod} per={freqLabel.per} target={target} />}
             {step === 3 && <StepPartner d={d} set={set} onGuide={() => setGuide(true)} />}
             {step === 4 && <StepReview d={d} set={set} target={target} perPeriod={perPeriod} per={freqLabel.per} goTo={go} />}
@@ -243,21 +290,8 @@ export function NewGoal() {
         )}
       </div>
 
-      <PaymentSheet
-        open={paying}
-        amount={deposit}
-        goalName={d.name.trim()}
-        run={async (amt) => {
-          const g = await createOnServer()
-          await contributeToGoal(g.id, amt)
-          onboarding.markDone()
-        }}
-        onCancel={() => setPaying(false)}
-        onApproved={() => {
-          setPaying(false)
-          if (saved.current) setCreated({ ...saved.current, saved: deposit })
-        }}
-      />
+      {paySheet}
+      {discardSheet}
       <PartnerGuideSheet open={guide} onClose={() => setGuide(false)} />
       {toastNode}
     </div>
@@ -303,7 +337,7 @@ function StepGoal({ d, set }: { d: Draft; set: (p: Partial<Draft>) => void }) {
   )
 }
 
-function StepType({ d, set, target, onPickInterest }: { d: Draft; set: (p: Partial<Draft>) => void; target: number; onPickInterest: () => void }) {
+function StepType({ d, set, target }: { d: Draft; set: (p: Partial<Draft>) => void; target: number }) {
   return (
     <>
       <StepTitle title="How do you want to save?" subtitle="Choose how strict your goal should be. You can't change this later." />
@@ -330,23 +364,6 @@ function StepType({ d, set, target, onPickInterest }: { d: Draft; set: (p: Parti
           </motion.div>
         )}
       </AnimatePresence>
-
-      <div className="mt-6 rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]">
-        <ToggleRow
-          title="Earn milestone interest"
-          desc={d.earnsInterest ? 'Paid upfront at 3, 6, 9 and 12 months' : 'Interest-free: milestones still count, with no interest'}
-          on={d.earnsInterest}
-          onChange={(v) => {
-            onPickInterest()
-            set({ earnsInterest: v })
-          }}
-        />
-      </div>
-      <Note>
-        {d.earnsInterest
-          ? 'Savings you keep for 3, 6, 9 or 12 months reach a milestone and can earn interest, paid upfront.'
-          : "Savings you keep for 3, 6, 9 or 12 months still reach each milestone. You can't turn interest on for this goal later."}
-      </Note>
     </>
   )
 }
@@ -388,15 +405,6 @@ function StepPlan({ d, set, perPeriod, per, target }: { d: Draft; set: (p: Parti
         </p>
       </div>
 
-      <div className="mt-4 divide-y divide-[#eef0f1] rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]">
-        <ToggleRow
-          title="Auto-save from MoMo"
-          desc={`Move ${ghs(perPeriod, 0)} every ${per} from your wallet`}
-          on={d.autoSave}
-          onChange={(v) => set({ autoSave: v })}
-        />
-        <ToggleRow title="Reminders" desc="Get a nudge before each saving day" on={d.reminders} onChange={(v) => set({ reminders: v })} />
-      </div>
       {SHOW_EMERGENCY && <SafetySlice d={d} set={set} perPeriod={perPeriod} per={per} target={target} />}
     </>
   )
@@ -416,13 +424,9 @@ function SafetySlice({ d, set, perPeriod, per, target }: { d: Draft; set: (p: Pa
 
   const tradeOff = full
     ? `Your pocket is already at your ${ghs(cap, 0)} limit, so all of every payment goes to this goal for now.`
-    : d.type === 'time-locked'
-      ? t.shortAtEnd > 0
-        ? `Putting ${pct}% in your emergency pocket, you'll have about ${ghs(t.shortAtEnd, 0)} less in this goal when it unlocks on ${longDate(addMonths(d.months))}.`
-        : `Putting ${pct}% in your emergency pocket won't change what you have when this goal unlocks.`
-      : t.extraPeriods > 0
-        ? `Putting ${pct}% in your emergency pocket, you reach your goal on ${longDate(t.sliceDate)} instead of ${longDate(t.baseDate)}.`
-        : `Putting ${pct}% in your emergency pocket won't change when you reach your goal.`
+    : t.extraPeriods > 0
+      ? `Putting ${pct}% in your emergency pocket, you reach your goal on ${longDate(t.sliceDate)} instead of ${longDate(t.baseDate)}.`
+      : `Putting ${pct}% in your emergency pocket won't change when you reach your goal.`
 
   return (
     <div className="mt-4 rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]">
@@ -635,9 +639,7 @@ function StepReview({
         <ReviewRow label="Type" value={GOAL_TYPE_LABEL[d.type!]} onEdit={() => goTo(1)} />
         <ReviewRow label="Unlocks" value={unlock} />
         <ReviewRow label="Plan" value={`${ghs(perPeriod, 0)} / ${per} for ${d.months} months`} onEdit={() => goTo(2)} />
-        <ReviewRow label="Auto-save" value={d.autoSave ? 'On' : 'Off'} />
         {SHOW_EMERGENCY && <ReviewRow label="Emergency pocket" value={d.slice ? `${d.slice}% of each payment${d.pocketCap !== null ? `, limit ${ghs(d.pocketCap, 0)}` : ''}` : 'Off'} onEdit={() => goTo(2)} />}
-        <ReviewRow label="Interest" value={d.earnsInterest ? 'Earns milestone interest' : 'Interest-free'} onEdit={() => goTo(1)} />
         <ReviewRow
           label={d.partners.length > 1 ? 'Partners' : 'Partner'}
           value={
@@ -706,7 +708,7 @@ function Success({ goal, deposit, onDone }: { goal: Goal; deposit: number; onDon
       </div>
 
       <div className="pwa-pb px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
-        <PrimaryButton onClick={onDone}>Go to my goals</PrimaryButton>
+        <PrimaryButton onClick={onDone}>Go to my goal</PrimaryButton>
       </div>
     </div>
   )

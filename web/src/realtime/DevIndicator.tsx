@@ -22,8 +22,10 @@ export function DevIndicator() {
   return (
     <div
       style={{
+        // Pinned to the top so it overlays the thread, never the composer/keyboard,
+        // and never adds to a chat screen's layout height.
         position: 'fixed',
-        bottom: 10,
+        top: 'calc(env(safe-area-inset-top) + 6px)',
         right: 10,
         zIndex: 9999,
         background: BG[state],

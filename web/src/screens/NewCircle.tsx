@@ -7,7 +7,6 @@ import {
   Avatar,
   Check,
   Chip,
-  ClosePath,
   BackPath,
   EditLink,
   Field,
@@ -25,10 +24,13 @@ import {
   card,
   goBack,
 } from '../components/ada'
-import { MAX_CIRCLE_MEMBERS, ghs, type Circle, type Frequency } from '../lib/demoData'
+import { ChatFlow, DiscardSheet } from '../components/chat'
+import { buildCircleChat, type CircleDraft } from '../components/circleChat'
+import { MAX_CIRCLE_MEMBERS, ghs, type Circle } from '../lib/demoData'
 import { FREQUENCIES, addMonths, amountOf, cleanAmount, contribution, firstName, initials, localPhone, longDate, perLabel, toE164 } from '../lib/format'
 import { useContacts } from '../lib/goalStore'
 import { contributeToCircle, createCircle } from '../lib/adawise'
+import { auth } from '../lib/api'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
 import { AddContact, EditContactSheet } from '../components/contacts'
@@ -44,16 +46,7 @@ const IDEAS = [
   { icon: 'gift', name: 'Christmas' },
 ]
 
-type Draft = {
-  icon: string
-  name: string
-  target: string
-  months: number
-  frequency: Frequency
-  members: { name: string; phone: string }[]
-  showAmounts: boolean
-  deposit: string
-}
+type Draft = CircleDraft
 
 export function NewCircle() {
   useThemeColor(ADA_DARK)
@@ -67,6 +60,9 @@ export function NewCircle() {
   const set = (p: Partial<Draft>) => {
     setD((prev) => ({ ...prev, ...p }))
   }
+  // Chat is the default way to create a circle; the step form stays available via "Use form"
+  const [mode, setMode] = useState<'chat' | 'form'>('chat')
+  const chatSteps = useMemo(() => buildCircleChat({ onPay: () => setPaying(true), userName: firstName(auth.user()?.name ?? '') }), [])
 
   const target = amountOf(d.target)
   const deposit = amountOf(d.deposit)
@@ -81,6 +77,9 @@ export function NewCircle() {
     if (to === STEPS.length - 1 && !amountOf(d.deposit)) set({ deposit: String(Math.min(perPeriod, target)) })
   }
   const exit = () => goBack(navigate)
+  const [confirmExit, setConfirmExit] = useState(false)
+  const dirty = () => d.name.trim().length > 0 || amountOf(d.target) > 0 || d.members.length > 0
+  const tryExit = () => (dirty() ? setConfirmExit(true) : exit())
 
   const contacts = useContacts()
   const isMember = (phone: string) => d.members.some((m) => toE164(m.phone) === toE164(phone))
@@ -119,17 +118,60 @@ export function NewCircle() {
     )
   }
 
+  const paySheet = (
+    <PaymentSheet
+      open={paying}
+      amount={deposit}
+      goalName={d.name.trim()}
+      run={async (amt) => {
+        const c = await createOnServer()
+        await contributeToCircle(c, amt)
+        onboarding.markDone()
+      }}
+      onCancel={() => {
+        setPaying(false)
+        // The circle already exists (and invites went out): don't leave a form that would silently ignore edits
+        if (saved.current) setCreated(saved.current)
+      }}
+      onApproved={() => {
+        setPaying(false)
+        setPaid(true)
+        if (saved.current) setCreated(saved.current)
+      }}
+    />
+  )
+
+  const discardSheet = (
+    <DiscardSheet
+      open={confirmExit}
+      title="Discard this circle?"
+      text="You haven't finished setting it up. Your details won't be saved."
+      onKeep={() => setConfirmExit(false)}
+      onDiscard={exit}
+    />
+  )
+
+  if (mode === 'chat') {
+    return (
+      <>
+        <ChatFlow title="New circle" onExit={tryExit} onUseForm={() => setMode('form')} steps={chatSteps} d={d} set={set} />
+        {paySheet}
+        {discardSheet}
+      </>
+    )
+  }
+
   return (
     <div className="font-ada relative flex h-full flex-col bg-[#f4f6f7]">
       <header className="ada-card-gradient shrink-0 pt-[env(safe-area-inset-top)] text-white">
         <div className="flex h-[60px] items-center justify-between px-2">
-          <IconButton label="Back" onClick={() => (step === 0 ? exit() : go(step - 1))}>
+          <IconButton label="Back" onClick={() => (step === 0 ? tryExit() : go(step - 1))}>
             <BackPath />
           </IconButton>
           <h1 className="text-[17px] font-semibold">New circle</h1>
-          <IconButton label="Close" onClick={exit}>
-            <ClosePath />
-          </IconButton>
+          <button type="button" onClick={() => setMode('chat')} className="h-11 rounded-full px-3 text-[14px] font-semibold text-white/90 active:opacity-60">
+            Chat
+          </button>
         </div>
         <StepBar steps={STEPS} step={step} />
       </header>
@@ -351,26 +393,8 @@ export function NewCircle() {
         </PrimaryButton>
       </div>
 
-      <PaymentSheet
-        open={paying}
-        amount={deposit}
-        goalName={d.name.trim()}
-        run={async (amt) => {
-          const c = await createOnServer()
-          await contributeToCircle(c, amt)
-          onboarding.markDone()
-        }}
-        onCancel={() => {
-          setPaying(false)
-          // The circle already exists (and invites went out): don't leave a form that would silently ignore edits
-          if (saved.current) setCreated(saved.current)
-        }}
-        onApproved={() => {
-          setPaying(false)
-          setPaid(true)
-          if (saved.current) setCreated(saved.current)
-        }}
-      />
+      {paySheet}
+      {discardSheet}
     </div>
   )
 }

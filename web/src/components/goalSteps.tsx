@@ -287,13 +287,9 @@ function SafetySlice({
 
   const tradeOff = full
     ? `Your pocket is already at your ${ghs(cap, 0)} limit, so all of every payment goes to this goal for now.`
-    : d.type === 'time-locked'
-      ? t.shortAtEnd > 0
-        ? `Putting ${pct}% in your emergency pocket, you'll have about ${ghs(t.shortAtEnd, 0)} less in this goal when it unlocks on ${longDate(addMonths(d.months))}.`
-        : `Putting ${pct}% in your emergency pocket won't change what you have when this goal unlocks.`
-      : t.extraPeriods > 0
-        ? `Putting ${pct}% in your emergency pocket, you reach your goal on ${longDate(t.sliceDate)} instead of ${longDate(t.baseDate)}.`
-        : `Putting ${pct}% in your emergency pocket won't change when you reach your goal.`
+    : t.extraPeriods > 0
+      ? `Putting ${pct}% in your emergency pocket, you reach your goal on ${longDate(t.sliceDate)} instead of ${longDate(t.baseDate)}.`
+      : `Putting ${pct}% in your emergency pocket won't change when you reach your goal.`
 
   return (
     <div className="mt-4 rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]">

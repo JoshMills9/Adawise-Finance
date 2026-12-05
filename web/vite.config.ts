@@ -1,9 +1,23 @@
+// esbuild resolves this when Vite runs the config; tsc has no @types/node, so the
+// import is suppressed rather than pulling node types in just for the build stamp.
+// @ts-expect-error -- no @types/node in this project
+import { execSync } from 'node:child_process'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const FALLBACK_TARGET = 'https://adawise-momo-backend.onrender.com'
+
+// Short git SHA, baked in so the installed PWA can prove which shell each browser
+// is actually serving — the first thing to rule out when a fix "doesn't apply".
+function gitSha() {
+  try {
+    return execSync('git rev-parse --short HEAD').toString().trim()
+  } catch {
+    return 'nogit'
+  }
+}
 
 export default defineConfig(({ mode }) => {
   // API_PROXY_TARGET has no VITE_ prefix so it is never bundled into the client.
@@ -17,6 +31,10 @@ export default defineConfig(({ mode }) => {
   return {
     server: { proxy },
     preview: { proxy },
+    define: {
+      __BUILD_SHA__: JSON.stringify(gitSha()),
+      __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+    },
     plugins: [
       react(),
       tailwindcss(),

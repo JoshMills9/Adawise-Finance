@@ -14,11 +14,14 @@ type ContactsManager = { select: (props: ('name' | 'tel')[], opts?: { multiple?:
 const phoneContacts = typeof navigator !== 'undefined' ? (navigator as Navigator & { contacts?: ContactsManager }).contacts : undefined
 export const canPickPhoneContacts = !!phoneContacts?.select
 
-/** "+233 24 412 3456" / "0244123456" → "24 412 3456", the way the number field takes it */
+/** "+233 24 412 3456" / "244123456" → "0244123456", the full 10-digit number the field takes */
 export function toField(raw: string) {
-  const d = toE164(raw).slice(4)
-  return isPhone(raw) ? `${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5)}` : raw.replace(/[^\d ]/g, '').slice(0, 12)
+  if (isPhone(raw)) return `0${toE164(raw).slice(4)}` // +233 + 9 digits → 0 + 9 digits = 10
+  return raw.replace(/\D/g, '').slice(0, 10)
 }
+
+/** A full Ghana MoMo number: exactly 10 digits starting with 0 */
+export const isMomo10 = (phone: string) => /^0\d{9}$/.test(phone.replace(/\D/g, ''))
 
 export function AddContact({
   onAdd,
@@ -44,10 +47,18 @@ export function AddContact({
   const [notGhana, setNotGhana] = useState(false)
   const picker = fromPhone && canPickPhoneContacts && !disabled
 
-  const valid = isPhone(phone)
+  const valid = isMomo10(phone) && isPhone(phone)
   const mine = valid && toE164(phone) === toE164(auth.user()?.phone ?? '')
   const dupe = valid && taken.some((t) => toE164(t) === toE164(phone))
-  const problem = mine ? "That's your own number" : dupe ? 'Already added' : notGhana ? 'Use a Ghana mobile number' : ''
+  const problem = mine
+    ? "That's your own number"
+    : dupe
+      ? 'Already added'
+      : notGhana
+        ? 'Use a Ghana mobile number'
+        : phone.replace(/\D/g, '').length > 0 && !isMomo10(phone)
+          ? 'Enter a 10-digit MoMo number'
+          : ''
   const ok = name.trim().length > 0 && valid && !problem && !disabled
 
   const add = () => {
@@ -107,15 +118,14 @@ export function AddContact({
       <Field label="Name" placeholder="e.g. Ama Mensah" autoComplete="off" value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} />
       <Field
         label="MoMo number"
-        placeholder="24 000 0000"
+        placeholder="0244123456"
         inputMode="tel"
-        prefix="+233"
         value={phone}
         error={!!problem}
-        hint={problem || 'Saved to your contacts for next time'}
+        hint={problem || 'Your 10-digit MoMo number, saved for next time'}
         onChange={(e) => {
           setNotGhana(false)
-          setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 12))
+          setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
         }}
       />
       <div className="flex gap-2">
@@ -164,10 +174,10 @@ export function EditContactSheet({
   }, [person])
 
   const p = person ?? last
-  const valid = isPhone(phone)
+  const valid = isMomo10(phone) && isPhone(phone)
   const mine = valid && toE164(phone) === toE164(auth.user()?.phone ?? '')
   const dupe = valid && !!p && toE164(phone) !== toE164(p.phone) && taken.some((t) => toE164(t) === toE164(phone))
-  const problem = phone.trim() && !valid ? 'Use a Ghana mobile number' : mine ? "That's your own number" : dupe ? 'Already added' : ''
+  const problem = phone.replace(/\D/g, '').length > 0 && !isMomo10(phone) ? 'Enter a 10-digit MoMo number' : mine ? "That's your own number" : dupe ? 'Already added' : ''
   const changed = !!p && (name.trim() !== p.name || (valid && toE164(phone) !== toE164(p.phone)))
   const ok = name.trim().length > 0 && valid && !problem && changed
 
@@ -185,13 +195,12 @@ export function EditContactSheet({
         <Field label="Name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} />
         <Field
           label="MoMo number"
-          placeholder="24 000 0000"
+          placeholder="0244123456"
           inputMode="tel"
-          prefix="+233"
           value={phone}
           error={!!problem}
           hint={problem || undefined}
-          onChange={(e) => setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 12))}
+          onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
         />
       </div>
       <div className="mt-5">

@@ -7,15 +7,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { ADA_DARK, Chip, Field, IconButton, PaymentSheet, PeriodChips, PrimaryButton, Processing, StepBar, StepTitle, SuccessScreen, ToggleRow } from '../components/ada'
+import { ChatFlow } from '../components/chat'
+import { buildGoalChat } from '../components/goalChat'
 import { Glyph } from '../components/goalIcons'
 import { closeGoal, contributeToGoal, createGoal, invitePartner } from '../lib/adawise'
+import { auth } from '../lib/api'
 import { EMERGENCY, useSliceChoices } from '../lib/emergency'
-import { GOAL_TYPE_LABEL, SHOW_EMERGENCY, ghs, type Frequency, type GoalType } from '../lib/demoData'
-import { FREQUENCIES, addMonths, amountOf, cleanAmount, contribution, iso, longDate, todayIso } from '../lib/format'
+import { GOAL_TYPE_LABEL, SHOW_EMERGENCY, ghs, type GoalType } from '../lib/demoData'
+import { FREQUENCIES, addMonths, amountOf, cleanAmount, contribution, firstName, iso, longDate, todayIso } from '../lib/format'
 import { prefsStore } from '../lib/goalStore'
 import { MIN_FIRST_DEPOSIT, checkOnboarding, onboarding, type OnboardingCheck, type UnfundedGoal } from '../lib/onboarding'
 import { useThemeColor } from '../lib/useThemeColor'
-import { StepPartner, createDraftDefault, type Draft, type DraftPartner } from '../components/goalSteps'
+import { StepPartner, createDraftDefault, type Draft } from '../components/goalSteps'
 import { PartnerGuideSheet } from '../components/partnerGuide'
 
 const MIN_TARGET = 10
@@ -107,53 +110,45 @@ function Wizard({
   onSkip: () => void
   onDone: () => void
 }) {
+  // Chat is the default; the shorter step form stays available via "Use form".
+  const [mode, setMode] = useState<'chat' | 'form'>('chat')
   const [step, setStep] = useState(0)
   const [dir, setDir] = useState(1)
   const [preset, setPreset] = useState<Preset | null>(null)
-  const [name, setName] = useState('')
-  const [icon, setIcon] = useState('target')
-  const [target, setTarget] = useState('')
-  const [type, setType] = useState<GoalType>('flexible')
+  const [d, setD] = useState<Draft>(() => createDraftDefault(prefsStore.get()?.interestFree))
+  const set = (p: Partial<Draft>) => setD((prev) => ({ ...prev, ...p }))
   const [changingType, setChangingType] = useState(false)
-  const [months, setMonths] = useState(6)
-  const [frequency, setFrequency] = useState<Frequency>('weekly')
-  const [slice, setSlice] = useState(SHOW_EMERGENCY ? EMERGENCY.defaultSlice : 0)
-  const [deposit, setDeposit] = useState('')
-  const [partners, setPartners] = useState<DraftPartner[]>([])
   const [guide, setGuide] = useState(false)
   const [paying, setPaying] = useState(false)
   const [done, setDone] = useState<{ name: string; amount: number } | null>(null)
   // Set once the goal exists on the server, so a retried deposit doesn't create it twice
   const created = useRef<string | null>(null)
   const sliceChoices = useSliceChoices()
+  const userName = firstName(auth.user()?.name ?? '')
 
-  const targetAmt = amountOf(target)
-  const depositAmt = amountOf(deposit)
-  const perPeriod = useMemo(() => contribution(targetAmt, months, frequency), [targetAmt, months, frequency])
-  const per = FREQUENCIES.find((f) => f.id === frequency)!.per
+  const targetAmt = amountOf(d.target)
+  const depositAmt = amountOf(d.deposit)
+  const perPeriod = useMemo(() => contribution(targetAmt, d.months, d.frequency), [targetAmt, d.months, d.frequency])
+  const per = FREQUENCIES.find((f) => f.id === d.frequency)!.per
 
   const go = (to: number) => {
     setDir(to > step ? 1 : -1)
     setStep(to)
     // Reaching the deposit: suggest one period's saving
-    if (to === 3 && !depositAmt) setDeposit(String(Math.max(MIN_FIRST_DEPOSIT, Math.min(perPeriod, targetAmt))))
+    if (to === 3 && !depositAmt) set({ deposit: String(Math.max(MIN_FIRST_DEPOSIT, Math.min(perPeriod, targetAmt))) })
   }
   const back = () => (step === 0 ? onLeave() : go(step - 1))
 
   const pick = (p: Preset) => {
     setPreset(p)
-    setName(p.name)
-    setIcon(p.icon)
-    setTarget(p.target ? String(p.target) : '')
-    setType(p.type)
+    set({ name: p.name, icon: p.icon, target: p.target ? String(p.target) : '', type: p.type, deposit: '' })
     setChangingType(false)
-    setDeposit('')
     go(1)
   }
 
   const valid = [
     preset !== null,
-    name.trim().length >= 2 && targetAmt >= MIN_TARGET,
+    d.name.trim().length >= 2 && targetAmt >= MIN_TARGET,
     true, // partner step is optional
     depositAmt >= MIN_FIRST_DEPOSIT && depositAmt <= targetAmt,
   ][step]
@@ -161,18 +156,18 @@ function Wizard({
   const pay = async (amt: number) => {
     if (!created.current) {
       const g = await createGoal({
-        name: name.trim(),
-        icon,
-        type,
+        name: d.name.trim(),
+        icon: d.icon,
+        type: d.type!,
         target: targetAmt,
-        endDate: type === 'time-locked' ? iso(addMonths(months)) : undefined,
-        earnsInterest: !(prefsStore.get()?.interestFree ?? false),
-        slicePercent: slice,
-        plan: { frequency, months, amount: perPeriod, autoSave: true, reminders: true, startDate: todayIso() },
+        endDate: d.type === 'time-locked' ? iso(addMonths(d.months)) : undefined,
+        earnsInterest: d.earnsInterest,
+        slicePercent: d.slice,
+        plan: { frequency: d.frequency, months: d.months, amount: perPeriod, autoSave: d.autoSave, reminders: d.reminders, startDate: todayIso() },
       })
       created.current = g.id
-      if (partners.length) {
-        await Promise.allSettled(partners.map((p) => invitePartner(g.id, p, p.role ?? 'supporter', p.relationship)))
+      if (d.partners.length) {
+        await Promise.allSettled(d.partners.map((p) => invitePartner(g.id, p, p.role ?? 'supporter', p.relationship)))
       }
     }
     await contributeToGoal(created.current, amt)
@@ -181,6 +176,11 @@ function Wizard({
     if (replacing) void closeGoal(replacing).catch(() => undefined)
   }
 
+  // Onboarding keeps the conversation short: lock type comes from the preset, with sensible
+  // defaults for auto-save, reminders and interest (all changeable later from the goal).
+  // Onboarding's chat is the same conversation as the main New-goal flow.
+  const chatSteps = useMemo(() => buildGoalChat({ onPay: () => setPaying(true), userName }), [userName])
+
   if (done) {
     return (
       <SuccessScreen
@@ -188,12 +188,36 @@ function Wizard({
         subtitle={`${ghs(done.amount)} saved. You're on your way.`}
         rows={[
           `Next: ${ghs(perPeriod, 0)} every ${per}, saved automatically`,
-          type === 'flexible' ? 'You can withdraw any time' : `${TYPE_RULE[type]}${type === 'time-locked' ? ` (${longDate(addMonths(months))})` : ''}`,
+          d.type === 'flexible' ? 'You can withdraw any time' : `${TYPE_RULE[d.type!]}${d.type === 'time-locked' ? ` (${longDate(addMonths(d.months))})` : ''}`,
           'Add a partner or more goals any time',
         ]}
         action="Go to Adawise"
         onAction={onDone}
       />
+    )
+  }
+
+  const paySheet = (
+    <PaymentSheet
+      open={paying}
+      amount={depositAmt}
+      goalName={d.name.trim()}
+      run={pay}
+      onCancel={() => setPaying(false)}
+      onApproved={() => {
+        setPaying(false)
+        setDone({ name: d.name.trim(), amount: depositAmt })
+      }}
+    />
+  )
+
+  if (mode === 'chat') {
+    return (
+      <>
+        <ChatFlow title="Start saving" onExit={onLeave} onUseForm={() => setMode('form')} steps={chatSteps} d={d} set={set} />
+        {paySheet}
+        <PartnerGuideSheet open={guide} onClose={() => setGuide(false)} />
+      </>
     )
   }
 
@@ -205,7 +229,9 @@ function Wizard({
             {step === 0 ? <path d="M5 5l14 14M19 5 5 19" /> : <path d="M15 4 7 12l8 8" />}
           </IconButton>
           <h1 className="text-[17px] font-semibold">Start saving</h1>
-          <span className="size-11" />
+          <button type="button" onClick={() => setMode('chat')} className="h-11 rounded-full px-3 text-[14px] font-semibold text-white/90 active:opacity-60">
+            Chat
+          </button>
         </div>
         <StepBar steps={STEPS} step={step} />
       </header>
@@ -270,23 +296,23 @@ function Wizard({
                     label="Goal name"
                     placeholder="e.g. New phone"
                     maxLength={30}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    prefix={<Glyph name={icon} size={22} className="text-ada" />}
+                    value={d.name}
+                    onChange={(e) => set({ name: e.target.value })}
+                    prefix={<Glyph name={d.icon} size={22} className="text-ada" />}
                   />
                   <Field
                     label="Target amount"
                     placeholder="0.00"
                     inputMode="decimal"
                     prefix="GHS"
-                    value={target}
-                    onChange={(e) => setTarget(cleanAmount(e.target.value))}
+                    value={d.target}
+                    onChange={(e) => set({ target: cleanAmount(e.target.value) })}
                     hint={`Minimum ${ghs(MIN_TARGET, 0)}`}
                   />
                 </div>
 
                 <p className="mt-6 text-[14px] font-semibold text-ada-dark">Reach it in</p>
-                <PeriodChips value={months} onChange={setMonths} />
+                <PeriodChips value={d.months} onChange={(m) => set({ months: m })} />
 
                 <p className="mt-5 text-[14px] font-semibold text-ada-dark">Save</p>
                 <div className="mt-2 grid grid-cols-3 gap-1 rounded-full bg-[#e6ebec] p-1">
@@ -294,8 +320,8 @@ function Wizard({
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setFrequency(f.id)}
-                      className={`h-[38px] rounded-full text-[14px] font-semibold transition ${frequency === f.id ? 'bg-white text-ada-dark shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-muted'}`}
+                      onClick={() => set({ frequency: f.id })}
+                      className={`h-[38px] rounded-full text-[14px] font-semibold transition ${d.frequency === f.id ? 'bg-white text-ada-dark shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-muted'}`}
                     >
                       {f.label}
                     </button>
@@ -309,7 +335,7 @@ function Wizard({
                     <span className="text-[16px] font-medium text-white/70"> / {per}</span>
                   </p>
                   <p className="mt-1 text-[13px] text-white/70">
-                    for {months} months · done by {longDate(addMonths(months))}
+                    for {d.months} months · done by {longDate(addMonths(d.months))}
                   </p>
                 </div>
 
@@ -317,8 +343,8 @@ function Wizard({
                 <div className="mt-4 rounded-[16px] bg-white px-4 py-3 shadow-[0_2px_12px_rgba(0,0,0,0.05)]">
                   <div className="flex items-center justify-between gap-3">
                     <span className="min-w-0">
-                      <span className="block text-[14px] font-semibold text-ada-dark">{GOAL_TYPE_LABEL[type]}</span>
-                      <span className="block text-[12.5px] text-muted">{TYPE_RULE[type]}</span>
+                      <span className="block text-[14px] font-semibold text-ada-dark">{GOAL_TYPE_LABEL[d.type ?? 'flexible']}</span>
+                      <span className="block text-[12.5px] text-muted">{TYPE_RULE[d.type ?? 'flexible']}</span>
                     </span>
                     <button type="button" onClick={() => setChangingType((v) => !v)} className="shrink-0 text-[14px] font-semibold text-ada active:opacity-60">
                       {changingType ? 'Done' : 'Change'}
@@ -327,7 +353,7 @@ function Wizard({
                   {changingType && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {(Object.keys(TYPE_RULE) as GoalType[]).map((t) => (
-                        <Chip key={t} selected={type === t} onClick={() => setType(t)}>
+                        <Chip key={t} selected={d.type === t} onClick={() => set({ type: t })}>
                           {GOAL_TYPE_LABEL[t]}
                         </Chip>
                       ))}
@@ -339,19 +365,19 @@ function Wizard({
                   <div className="mt-3 rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]">
                     <ToggleRow
                       title="Emergency pocket (recommended)"
-                      desc={`${slice > 0 ? slice : EMERGENCY.defaultSlice}% of each payment goes to a pocket you can use any time life happens`}
-                      on={slice > 0}
-                      onChange={(v) => setSlice(v ? EMERGENCY.defaultSlice : 0)}
+                      desc={`${d.slice > 0 ? d.slice : EMERGENCY.defaultSlice}% of each payment goes to a pocket you can use any time life happens`}
+                      on={d.slice > 0}
+                      onChange={(v) => set({ slice: v ? EMERGENCY.defaultSlice : 0 })}
                     />
-                    {slice > 0 && (
+                    {d.slice > 0 && (
                       <div className="border-t border-[#eef0f1] px-4 pb-4 pt-3">
                         <div className={`grid gap-1 rounded-full bg-[#e6ebec] p-1`} style={{ gridTemplateColumns: `repeat(${sliceChoices.length}, minmax(0, 1fr))` }}>
                           {sliceChoices.map((n) => (
                             <button
                               key={n}
                               type="button"
-                              onClick={() => setSlice(n)}
-                              className={`h-[38px] rounded-full text-[14px] font-semibold transition ${slice === n ? 'bg-white text-ada-dark shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-muted'}`}
+                              onClick={() => set({ slice: n })}
+                              className={`h-[38px] rounded-full text-[14px] font-semibold transition ${d.slice === n ? 'bg-white text-ada-dark shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-muted'}`}
                             >
                               {n}%
                             </button>
@@ -364,24 +390,18 @@ function Wizard({
               </>
             )}
 
-            {step === 2 && (
-              <StepPartner
-                d={{ ...createDraftDefault(), partners } as Draft}
-                set={(p) => { if (p.partners !== undefined) setPartners(p.partners) }}
-                onGuide={() => setGuide(true)}
-              />
-            )}
+            {step === 2 && <StepPartner d={d} set={set} onGuide={() => setGuide(true)} />}
 
             {step === 3 && (
               <DepositStep
                 title="Start with your first deposit"
-                subtitle={`Your ${name.trim()} goal starts once your first saving is in. Any amount from ${ghs(MIN_FIRST_DEPOSIT, 0)}.`}
-                icon={icon}
-                name={name.trim()}
+                subtitle={`Your ${d.name.trim()} goal starts once your first saving is in. Any amount from ${ghs(MIN_FIRST_DEPOSIT, 0)}.`}
+                icon={d.icon}
+                name={d.name.trim()}
                 line={`${ghs(perPeriod, 0)} / ${per} · target ${ghs(targetAmt, 0)}`}
                 quick={quickAmounts(perPeriod, targetAmt)}
-                value={deposit}
-                onChange={setDeposit}
+                value={d.deposit}
+                onChange={(v) => set({ deposit: v })}
                 max={targetAmt}
               />
             )}
@@ -397,7 +417,7 @@ function Wizard({
           {step === 2 && (
             <button
               type="button"
-              onClick={() => { setPartners([]); go(3) }}
+              onClick={() => { set({ partners: [] }); go(3) }}
               className="mt-1 h-[44px] w-full text-[15px] font-semibold text-ada active:opacity-60"
             >
               Skip for now
@@ -406,17 +426,7 @@ function Wizard({
         </div>
       )}
 
-      <PaymentSheet
-        open={paying}
-        amount={depositAmt}
-        goalName={name.trim()}
-        run={pay}
-        onCancel={() => setPaying(false)}
-        onApproved={() => {
-          setPaying(false)
-          setDone({ name: name.trim(), amount: depositAmt })
-        }}
-      />
+      {paySheet}
       <PartnerGuideSheet open={guide} onClose={() => setGuide(false)} />
     </div>
   )

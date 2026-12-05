@@ -211,7 +211,6 @@ export function GoalsTab() {
       />
       <div className="flex flex-col gap-3 px-4">
         {skeleton && <CardsSkeleton label="Loading your goals" kind="goal" />}
-        {showMine && showSupporting && shown.length > 0 && <GroupTitle>Your goals</GroupTitle>}
         {showMine && shown.map((g) => (
           <GoalCard key={g.id} goal={g} money={(n) => ghs(n)} onClick={() => navigate(`/adawise/goal/${g.id}`)} />
         ))}
