@@ -430,7 +430,7 @@ export function SuccessScreen({ title, subtitle, rows, action, onAction }: { tit
           </div>
         )}
       </div>
-      <div className="px-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
+      <div className="px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
         <PrimaryButton onClick={onAction}>{action}</PrimaryButton>
       </div>
     </div>
@@ -468,7 +468,7 @@ export function Sheet({ open, onClose, label, children }: { open: boolean; onClo
             role="dialog"
             aria-modal="true"
             aria-label={label}
-            className="font-ada absolute inset-x-0 bottom-0 z-50 max-h-[90%] overflow-y-auto rounded-t-[24px] bg-white px-5 pb-[calc(24px+env(safe-area-inset-bottom))] pt-3"
+            className="font-ada absolute inset-x-0 bottom-0 z-50 max-h-[90%] overflow-y-auto rounded-t-[24px] bg-white px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-3"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -516,6 +516,7 @@ export function MoneySheet({
   title,
   to,
   fixedAmount,
+  initialAmount,
   suggestions = [],
   max,
   run,
@@ -527,6 +528,8 @@ export function MoneySheet({
   title: string
   to: string
   fixedAmount?: number
+  /** Starts the amount field with this value; the user can still change it */
+  initialAmount?: number
   suggestions?: number[]
   max?: number
   /** The real payment (API call + waiting for MoMo). Without it, processing is a short pause. `pin` is the checked withdrawal PIN. */
@@ -548,8 +551,9 @@ export function MoneySheet({
   useEffect(() => {
     if (!open) return
     setStage(fixedAmount ? 'confirm' : 'amount')
-    setValue(fixedAmount ? String(fixedAmount) : '')
+    setValue(fixedAmount ? String(fixedAmount) : initialAmount ? String(Math.round(initialAmount * 100) / 100) : '')
     setPin(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, fixedAmount])
 
   const amount = fixedAmount ?? amountOf(value)

@@ -81,6 +81,18 @@ body,
   .app-shell {
     background-color: #0E1F2E;
   }
+  /* Home-screen app only: inset/100%/dvh can stop short of the bottom edge on iOS, which leaves
+     the fixed tab bar floating with a white strip under it. 100lvh is the full screen there.
+     Not in a browser tab: there 100lvh includes the space behind the browser's own toolbars,
+     so the bottom of the app (buttons, the tab bar) would be pushed off screen. */
+  html,
+  body {
+    min-height: 100lvh;
+  }
+  #app-shell {
+    bottom: auto;
+    height: 100lvh;
+  }
   html,
   body {
     background-color: #0E1F2E;
@@ -145,19 +157,19 @@ button:disabled {
 .ada-home-hdr {
   padding-left: 20px;
   padding-right: 20px;
-  padding-bottom: 156px;
+  padding-bottom: 124px;
   border-bottom-left-radius: 26px;
   border-bottom-right-radius: 26px;
 }
 .ada-home-title { font-size: 20px; }
-.ada-wallet-card { margin: -118px 18px 0; border-radius: 18px; }
+.ada-wallet-card { margin: -94px 18px 0; border-radius: 18px; }
 .ada-wallet-tag { font-size: 11px; }
-.ada-balance-wrap { padding-top: 18px; }
+.ada-balance-wrap { padding-top: 14px; }
 .ada-total-lbl { font-size: 13px; }
-.ada-balance-amt { font-size: 27px; letter-spacing: -0.5px; margin-top: 8px; margin-bottom: 28px; }
+.ada-balance-amt { font-size: 27px; letter-spacing: -0.5px; margin-top: 6px; margin-bottom: 18px; }
 .ada-stat-lbl { font-size: 12px; }
 .ada-stat-val { font-size: 17px; margin-top: 5px; }
-.ada-action-btn { padding-top: 13px; padding-bottom: 13px; }
+.ada-action-btn { padding-top: 10px; padding-bottom: 10px; }
 .ada-action-span { font-size: 14px; }
 .ada-quick-h2 { font-size: 19px; margin: 22px 18px 14px; }
 .ada-qtile-grid { gap: 12px; }
@@ -188,7 +200,7 @@ button:disabled {
 .ada-contrib-amt { font-size: 16px; }
 .ada-pay-btn { font-size: 14px; padding: 10px 18px; }
 /* Tab bar */
-.ada-tab-nav { padding-bottom: calc(clamp(14px,2.8dvh,24px) + env(safe-area-inset-bottom)); }
+.ada-tab-nav { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 .ada-tab-btn { padding-top: clamp(10px,1.6dvh,14px); }
 .ada-tab-lbl { font-size: clamp(11px,1.4dvh,12px); }
 
@@ -197,20 +209,20 @@ button:disabled {
   .ada-home-hdr {
     padding-left: 18px;
     padding-right: 18px;
-    padding-bottom: 96px;
+    padding-bottom: 80px;
     border-bottom-left-radius: 24px;
     border-bottom-right-radius: 24px;
   }
   .ada-home-title { font-size: 18px; }
   .ada-bell-btn svg { width: 21px; height: 21px; }
-  .ada-wallet-card { margin: -100px 16px 0; border-radius: 20px; }
+  .ada-wallet-card { margin: -84px 16px 0; border-radius: 20px; }
   .ada-wallet-tag { font-size: 11.5px; }
-  .ada-balance-wrap { padding-top: 16px; }
+  .ada-balance-wrap { padding-top: 12px; }
   .ada-total-lbl { font-size: 13px; }
-  .ada-balance-amt { font-size: 28px; margin-top: 6px; margin-bottom: 14px; }
+  .ada-balance-amt { font-size: 28px; margin-top: 4px; margin-bottom: 10px; }
   .ada-stat-lbl { font-size: 13px; }
   .ada-stat-val { font-size: 17px; }
-  .ada-action-btn { padding-top: 13px; padding-bottom: 13px; }
+  .ada-action-btn { padding-top: 10px; padding-bottom: 10px; }
   .ada-action-btn svg { width: 18px; height: 18px; }
   .ada-action-span { font-size: 14.5px; }
   .ada-quick-h2 { font-size: 17px; margin: 12px 16px 8px; }
@@ -233,7 +245,7 @@ button:disabled {
   .ada-contrib-date { font-size: 12px; }
   .ada-contrib-amt { font-size: 15px; }
   .ada-pay-btn { font-size: 13px; padding: 9px 15px; }
-  .ada-tab-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .ada-tab-nav { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   .ada-tab-btn { padding-top: 8px; }
   .ada-tab-icon svg { width: 22px; height: 22px; }
   .ada-tab-lbl { font-size: 11px; }

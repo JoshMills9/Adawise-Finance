@@ -1,14 +1,16 @@
+import { refresh } from '../lib/sync'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useToast } from '../components/ui'
-import { ChevronRight, PlusIcon, UsersIcon } from '../components/icons'
-import { ACTIVITY_LIMIT, ADA_DARK, Avatar, Check, ConfirmSheet, DangerLink, DetailHeader, EmptyState, Field, MoneySheet, PrimaryButton, Processing, Progress, Ring, SectionTitle, Sheet, ShowAllToggle, Tag, ToggleRow, card, goBack } from '../components/ada'
+import { ChevronRight, EyeIcon, PlusIcon, UsersIcon } from '../components/icons'
+import { LeaveIcon, MenuDanger, MenuGroup, MenuLink, MenuToggle, PencilIcon, SettingsGear, SettingsMenu } from '../components/settingsMenu'
+import { ACTIVITY_LIMIT, ADA_DARK, Avatar, Check, ConfirmSheet, DetailHeader, EmptyState, Field, MoneySheet, PrimaryButton, Processing, Progress, Ring, SectionTitle, Sheet, ShowAllToggle, Tag, card, goBack } from '../components/ada'
 import { MAX_CIRCLE_MEMBERS, circleProgress, ghs, memberPct, shortDate, type Circle } from '../lib/demoData'
 import { addMonths, contribution, firstName, initials, localPhone, longDate, perLabel } from '../lib/format'
 import { circleStore, useCircle, useContacts } from '../lib/goalStore'
 import type { CircleMember } from '../lib/demoData'
 import { ApiError } from '../lib/api'
-import { cancelCircleInvite, contributeToCircle, withdrawFromCircle, editCircleInvite, errorText, inviteToCircle, leaveCircle, refreshCircle, resendCircleInvite, updateCircle } from '../lib/adawise'
+import { cancelCircleInvite, contributeToCircle, withdrawFromCircle, editCircleInvite, errorText, inviteToCircle, leaveCircle, resendCircleInvite, updateCircle } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph, TrophyIcon } from '../components/goalIcons'
 import { Celebration, CelebrationButton } from '../components/celebration'
@@ -29,6 +31,7 @@ export function CircleDetail() {
   const [withdrawing, setWithdrawing] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [pending, setPending] = useState<CircleMember | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const back = () => goBack(navigate)
 
   // Fresh members and progress from the API every time the circle opens
@@ -36,7 +39,7 @@ export function CircleDetail() {
     if (!id) return
     let live = true
     setLoading(true)
-    refreshCircle(id)
+    refresh('circle', { circleId: id })
       .catch((e) => {
         if (live && !(e instanceof ApiError && e.status === 404)) toast(errorText(e))
       })
@@ -78,12 +81,18 @@ export function CircleDetail() {
   const perPeriod = contribution(circle.targetPerMember, circle.months, circle.frequency)
   const ends = addMonths(circle.months, circle.createdAt)
   const ranked = [...active].sort((a, b) => b.saved - a.saved)
+  // The owner changes the circle's settings; anyone else can leave (the API has no way for the owner to end or hand over a circle yet)
+  const hasMenu = circle.isOwner === true || circle.isOwner === false
   const showValue = (saved: number, you?: boolean) => (circle.showAmounts || you ? ghs(saved, 0) : `${Math.min(100, Math.round((saved / circle.targetPerMember) * 100))}%`)
 
   return (
     <div className="font-ada relative flex h-full flex-col bg-[#f4f6f7]">
-      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(32px+env(safe-area-inset-bottom))]">
-        <DetailHeader title="WiseCircle" onBack={back}>
+      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(40px+env(safe-area-inset-bottom))]">
+        <DetailHeader
+          title="WiseCircle"
+          onBack={back}
+          right={hasMenu ? <SettingsGear open={menuOpen} onToggle={() => setMenuOpen((v) => !v)} label="Circle settings" /> : undefined}
+        >
           <div className="flex flex-col items-center px-6 pb-[64px] pt-1 text-center">
             <p className="flex items-center gap-2 text-[20px] font-bold">
               <Glyph name={circle.icon} size={22} /> {circle.name}
@@ -247,32 +256,6 @@ export function CircleDetail() {
             </ul>
           </div>
 
-          {/* Only the owner can change these (the API refuses anyone else) */}
-          {circle.isOwner && (
-            <>
-              <SectionTitle title="Circle settings" />
-              <div className={`${card} divide-y divide-[#eef0f1] overflow-hidden`}>
-                <button type="button" onClick={() => setRenaming(true)} className="flex w-full items-center gap-3 px-4 py-[14px] text-left active:bg-[#f7f9f9]">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold text-ink">Circle name</span>
-                    <span className="block truncate text-[13px] text-muted">{circle.name}</span>
-                  </span>
-                  <ChevronRight size={18} className="shrink-0 text-muted" />
-                </button>
-                <ToggleRow
-                  title="Show amounts to members"
-                  desc={circle.showAmounts ? 'Members see how much each person has saved' : 'Members only see each other’s % progress'}
-                  on={circle.showAmounts}
-                  onChange={(v) =>
-                    void updateCircle(circle.id, { showAmounts: v })
-                      .then(() => toast(v ? 'Members can now see amounts' : 'Members now only see % progress'))
-                      .catch((e) => toast(errorText(e)))
-                  }
-                />
-              </div>
-            </>
-          )}
-
           {/* Activity */}
           <SectionTitle title="Activity" />
           <div className={`${card} overflow-hidden`}>
@@ -291,10 +274,47 @@ export function CircleDetail() {
             <ShowAllToggle count={circle.activity.length} open={showAllActivity} onToggle={() => setShowAllActivity((v) => !v)} />
           </div>
 
-          {/* The owner can't leave (the API has no way to end or hand over a circle yet) */}
-          {circle.isOwner === false && <DangerLink onClick={() => setLeaving(true)}>Leave circle</DangerLink>}
         </div>
       </main>
+
+      {/* ---- settings menu (top right) ---- */}
+      <SettingsMenu open={menuOpen} onClose={() => setMenuOpen(false)} title="Circle settings" subtitle={circle.name}>
+        {/* Only the owner can change these (the API refuses anyone else) */}
+        {circle.isOwner && (
+          <MenuGroup label="Circle">
+            <MenuLink
+              icon={PencilIcon}
+              title="Circle name"
+              desc={circle.name}
+              onClick={() => {
+                setMenuOpen(false)
+                setRenaming(true)
+              }}
+            />
+            <MenuToggle
+              icon={EyeIcon}
+              title="Show amounts to members"
+              desc={circle.showAmounts ? 'Members see how much each person saved' : 'Members only see % progress'}
+              on={circle.showAmounts}
+              onChange={(v) =>
+                void updateCircle(circle.id, { showAmounts: v })
+                  .then(() => toast(v ? 'Members can now see amounts' : 'Members now only see % progress'))
+                  .catch((e) => toast(errorText(e)))
+              }
+            />
+          </MenuGroup>
+        )}
+        {circle.isOwner === false && (
+          <MenuDanger
+            icon={LeaveIcon}
+            label="Leave circle"
+            onClick={() => {
+              setMenuOpen(false)
+              setLeaving(true)
+            }}
+          />
+        )}
+      </SettingsMenu>
 
       <MoneySheet
         open={adding}

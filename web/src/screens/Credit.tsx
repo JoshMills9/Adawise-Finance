@@ -28,7 +28,7 @@ export function Credit() {
 
   return (
     <div className="font-ada relative flex h-full flex-col bg-[#f4f6f7]">
-      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(32px+env(safe-area-inset-bottom))]">
+      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(40px+env(safe-area-inset-bottom))]">
         <DetailHeader title="Save Me loan" onBack={() => goBack(navigate, '/adawise/profile')}>
           <div className="px-6 pb-10 pt-2 text-center">
             <p className="text-[14px] text-white/75">{active.length ? 'Left to repay' : 'You owe nothing'}</p>

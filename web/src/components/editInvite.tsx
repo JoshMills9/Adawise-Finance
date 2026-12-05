@@ -37,9 +37,16 @@ export function EditInviteSheet({
   onSave,
   onClose,
   onToast,
+  lockPhone = false,
+  subtitle = 'Only works until they answer.',
+  doneText = 'Invite updated',
 }: {
   open: boolean
   title: string
+  /** Accepted partners: their number is their account, so only the name and relationship change */
+  lockPhone?: boolean
+  subtitle?: string
+  doneText?: string
   initialName: string
   /** Leave empty when the API doesn't tell us the number (then a blank field means "keep it") */
   initialPhone?: string
@@ -84,7 +91,7 @@ export function EditInviteSheet({
         ...(roleChanged && { role }),
         ...(relationshipChanged && { relationship: relationship ?? '' }),
       })
-      onToast('Invite updated')
+      onToast(doneText)
       onClose()
     } catch (e) {
       onToast(errorText(e)) // e.g. it was already answered, the number is taken, or the daily invite limit
@@ -96,10 +103,10 @@ export function EditInviteSheet({
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} label={title}>
       <h2 className="mt-4 text-[20px] font-bold text-ada-dark">{title}</h2>
-      <p className="mt-1 text-[14px] text-muted">Only works until they answer.</p>
+      <p className="mt-1 text-[14px] text-muted">{subtitle}</p>
       <div className="mt-4 flex flex-col gap-3">
         <Field label="Name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} />
-        <Field
+        {!lockPhone && <Field
           label="MoMo number"
           placeholder={initialPhone ? '24 000 0000' : 'Leave blank to keep their number'}
           inputMode="tel"
@@ -108,7 +115,7 @@ export function EditInviteSheet({
           error={badPhone}
           hint={badPhone ? 'Use a Ghana mobile number' : phoneChanged ? 'A new number gets a fresh invite by SMS' : undefined}
           onChange={(e) => setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 12))}
-        />
+        />}
       </div>
       {/* "Save with me" is gone (it never gave them a goal); an older invite can be switched to a supporter */}
       {initialRole === 'saver' && (

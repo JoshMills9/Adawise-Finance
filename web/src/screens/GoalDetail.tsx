@@ -1,14 +1,15 @@
+import { refresh, refreshAfter } from '../lib/sync'
+import { connectionManager } from '../realtime/connectionManager'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { MenuDanger, MenuGroup, MenuToggle, SettingsGear, SettingsMenu } from '../components/settingsMenu'
 import { useToast } from '../components/ui'
-import { ChevronRight, ClockIcon, DropletIcon, LifebuoyIcon, LockIcon, PlusIcon, UsersIcon, VaultIcon } from '../components/icons'
+import { BellIcon, ChevronRight, ClockIcon, DropletIcon, LifebuoyIcon, LockIcon, PlusIcon, UsersIcon, VaultIcon, WalletIcon } from '../components/icons'
 import {
   ACTIVITY_LIMIT,
   ADA_DARK,
   Avatar,
-  Chip,
   ConfirmSheet,
-  DangerLink,
   DetailHeader,
   EmptyState,
   Field,
@@ -26,7 +27,6 @@ import {
   SheetRow,
   ShowAllToggle,
   Tag,
-  ToggleRow,
   card,
   goBack,
   type Icon,
@@ -52,14 +52,13 @@ import {
 } from '../lib/demoData'
 import { addMonths, amountOf, cleanAmount, firstName, initials, iso, localPhone, longDate, perLabel } from '../lib/format'
 import { PartnerGuideLink, PartnerGuideSheet } from '../components/partnerGuide'
-import { Celebration, CelebrationButton } from '../components/celebration'
+import { Celebration } from '../components/celebration'
 import { goalStore, useContacts, useGoal, useSaveMe, walletStore } from '../lib/goalStore'
 import { EMERGENCY, sliceOf, splitContribution, useEmergencyState, usePocket, useSliceChoices } from '../lib/emergency'
-import { PocketSheet } from '../components/pocket'
 import { AddContact, SaveTogetherLink } from '../components/contacts'
-import { EditInviteSheet, RelationshipPicker } from '../components/editInvite'
+import { RelationshipPicker } from '../components/editInvite'
 import { ApiError } from '../lib/api'
-import { removePartner, resendPartnerInvite, editPartnerInvite, withdrawAllAndClose, askPartners, cancelSaveMe, type SaveMeStatus, contributeToGoal, errorText, invitePartner, refreshGoal, refreshSaveMe, saveMeRequest, updateGoalSettings, withdrawFromGoal, setGoalSlice } from '../lib/adawise'
+import { removePartner, resendPartnerInvite, withdrawAllAndClose, askPartners, cancelSaveMe, type SaveMeStatus, contributeToGoal, errorText, invitePartner, saveMeRequest, updateGoalSettings, withdrawFromGoal, setGoalSlice } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
 
@@ -80,6 +79,7 @@ export function GoalDetail() {
   const [loading, setLoading] = useState(true)
   const [removing, setRemoving] = useState<Partner | null>(null)
   const [pendingPartner, setPendingPartner] = useState<Partner | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const back = () => goBack(navigate)
 
   // Fresh detail + activity from the API every time the goal opens
@@ -87,7 +87,7 @@ export function GoalDetail() {
     if (!id) return
     let live = true
     setLoading(true)
-    refreshGoal(id)
+    refresh('goalDetail', { goalId: id })
       .catch((e) => {
         if (live && !(e instanceof ApiError && e.status === 404)) toast(errorText(e))
       })
@@ -128,30 +128,40 @@ export function GoalDetail() {
   const suggested = goal.plan?.amount ?? goal.nextContribution?.amount ?? 50
   const activity = goal.activity ?? []
   const canWithdraw = goal.can?.withdraw ?? true
+  // Closing needs an empty goal; while it's locked with money in it, there's no way out yet
+  const canClose = goal.saved === 0 || rule.allowed
+  const done = !!goal.completed
+  // A finished goal needs none of the saving settings; its last steps live on the page instead
+  const hasMenu = !done && (!!goal.plan || SHOW_EMERGENCY || canClose)
 
   return (
     <div className="font-ada relative flex h-full flex-col bg-[#f4f6f7]">
-      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(32px+env(safe-area-inset-bottom))]">
-        <DetailHeader title="Goal" onBack={back}>
+      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(40px+env(safe-area-inset-bottom))]">
+        <DetailHeader
+          title="Goal"
+          onBack={back}
+          right={
+            hasMenu ? <SettingsGear open={menuOpen} onToggle={() => setMenuOpen((v) => !v)} label="Goal settings" /> : undefined
+          }
+        >
           <div className="flex flex-col items-center px-6 pb-[64px] pt-1 text-center">
             <p className="flex items-center gap-2 text-[20px] font-bold">
               <Glyph name={goal.icon} size={22} /> {goal.name}
             </p>
-            <span className="mt-2 flex items-center gap-1 rounded-full bg-white/12 px-3 py-[3px] text-[12.5px] font-semibold text-white/90">
-              <TypeIcon size={14} /> {GOAL_TYPE_LABEL[goal.type]}
-            </span>
-            {goal.completed ? (
+            {!done && (
+              <span className="mt-2 flex items-center gap-1 rounded-full bg-white/12 px-3 py-[3px] text-[12.5px] font-semibold text-white/90">
+                <TypeIcon size={14} /> {GOAL_TYPE_LABEL[goal.type]}
+              </span>
+            )}
+            {done ? (
             <Celebration
               title="You reached your goal!"
-              subtitle={`${goal.name} is fully funded. Well done for sticking with it.`}
               facts={[
-                { label: 'Saved', value: ghs(goal.saved, 0) },
+                { label: 'Target', value: ghs(goal.target, 0) },
                 { label: 'Reached', value: goal.reachedOn ? shortDate(goal.reachedOn) : 'Done' },
                 ...(goal.reachedOn && daysBetween(goal.createdAt, goal.reachedOn) > 0 ? [{ label: 'Time taken', value: durationText(daysBetween(goal.createdAt, goal.reachedOn)) }] : []),
               ]}
-            >
-              <CelebrationButton onClick={() => navigate('/adawise/new-goal')}>Start a new goal</CelebrationButton>
-            </Celebration>
+            />
             ) : (
               <>
               <div className="mt-5">
@@ -170,7 +180,41 @@ export function GoalDetail() {
         </DetailHeader>
 
         <div className="px-4">
-          {/* Actions */}
+          {done ? (
+            <div className={`${card} relative -mt-[44px] p-5`}>
+              {goal.saved > 0 ? (
+                <>
+                  <p className="text-[13px] text-muted">Ready to withdraw</p>
+                  <p className="mt-1 text-[28px] font-bold leading-none text-ada-dark">{ghs(goal.saved)}</p>
+                  <p className="mt-2 text-[13.5px] leading-snug text-muted">
+                    {rule.allowed ? `${goal.name} is unlocked. Move the money to your MoMo wallet whenever you're ready.` : rule.reason}
+                  </p>
+                  <div className="mt-4">
+                    <PrimaryButton disabled={!rule.allowed || !canWithdraw} onClick={() => setSheet('withdraw')}>
+                      Withdraw to MoMo
+                    </PrimaryButton>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-[16px] font-bold text-ada-dark">All withdrawn</p>
+                  <p className="mt-1 text-[13.5px] leading-snug text-muted">The money from {goal.name} is in your MoMo wallet. Ready for the next one?</p>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate('/adawise/new-goal')}
+                className={`${goal.saved > 0 ? 'mt-2 border-2 border-ada text-ada active:bg-ada-soft' : 'mt-4 bg-ada text-white active:brightness-110'} h-[48px] w-full rounded-full text-[15px] font-semibold`}
+              >
+                Start a new goal
+              </button>
+              {goal.saved === 0 && (
+                <button type="button" onClick={() => setSheet('close')} className="mt-1 h-[44px] w-full text-[14.5px] font-semibold text-muted active:text-[#c23a3a]">
+                  Close goal
+                </button>
+              )}
+            </div>
+          ) : (
           <div className={`${card} relative -mt-[44px] grid grid-cols-3 py-3`}>
             <Action icon={PlusIcon} label="Add money" disabled={!canContribute} onClick={() => setSheet('deposit')} />
             <Action
@@ -183,12 +227,9 @@ export function GoalDetail() {
             />
             <Action icon={LifebuoyIcon} label="Save Me" badge={canSaveMe ? `${saveMe.left} left` : undefined} disabled={!canSaveMe} onClick={() => setSheet('saveme')} divider />
           </div>
+          )}
 
-          {/* Lock status */}
-          <div className={`mt-3 flex items-center gap-3 rounded-[14px] px-4 py-3 text-[13.5px] ${rule.allowed ? 'bg-ada-soft text-ada-dark' : 'bg-[#fff4d6] text-[#6b4d00]'}`}>
-            {rule.allowed ? <DropletIcon size={18} /> : <LockIcon size={18} />}
-            <span className="font-medium">{rule.reason}</span>
-          </div>
+          {SHOW_EMERGENCY && !done && <EmergencyStatus goal={goal} />}
 
           {SHOW_SAVE_ME_LOAN && goal.credit && (
             <div className={`${card} mt-3 flex items-center gap-3 p-4`}>
@@ -210,7 +251,7 @@ export function GoalDetail() {
           )}
 
           {/* Plan */}
-          {goal.plan && (
+          {goal.plan && !done && (
             <>
               <SectionTitle title="Saving plan" />
               <div className={`${card} divide-y divide-[#eef0f1]`}>
@@ -242,27 +283,13 @@ export function GoalDetail() {
                     </p>
                   </div>
                 )}
-                <ToggleRow
-                  title="Auto-save from MoMo"
-                  desc={`Move ${ghs(goal.plan.amount, 0)} every ${per}`}
-                  on={goal.plan.autoSave}
-                  onChange={(v) => updateGoalSettings(goal.id, { autoSave: v }).catch((e) => toast(errorText(e)))}
-                  disabled={!canContribute}
-                />
-                <ToggleRow
-                  title="Reminders"
-                  desc="A nudge before each saving day"
-                  on={goal.plan.reminders}
-                  onChange={(v) => updateGoalSettings(goal.id, { reminders: v }).catch((e) => toast(errorText(e)))}
-                  disabled={!canContribute}
-                />
               </div>
             </>
           )}
 
-          {SHOW_EMERGENCY && <EmergencySection goal={goal} toast={toast} />}
-
-          {/* Partners */}
+          {/* Partners: nothing left for them to do once the goal is reached */}
+          {!done && (
+            <>
           <SectionTitle title="Accountability partners" action={<span className="text-[13px] text-muted">{goal.partners?.length ?? 0} of {MAX_PARTNERS}</span>} />
           <div className={`${card} divide-y divide-[#eef0f1]`}>
             {goal.partners?.map((p) => {
@@ -286,7 +313,7 @@ export function GoalDetail() {
                   {pending && <ChevronRight size={16} className="shrink-0 text-dot" />}
                 </>
               )
-              // A pending invite opens a sheet to resend, edit or cancel it
+              // A pending invite opens a sheet to resend or cancel it
               return pending ? (
                 <button key={p.id} type="button" onClick={() => setPendingPartner(p)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                   {body}
@@ -303,6 +330,9 @@ export function GoalDetail() {
               </button>
             )}
           </div>
+
+            </>
+          )}
 
           {/* Activity */}
           <SectionTitle title="Activity" />
@@ -324,10 +354,53 @@ export function GoalDetail() {
             <ShowAllToggle count={activity.length} open={showAllActivity} onToggle={() => setShowAllActivity((v) => !v)} />
           </div>
 
-          {/* Closing needs an empty goal; while it's locked with money in it, there's no way out yet */}
-          {(goal.saved === 0 || rule.allowed) && <DangerLink onClick={() => setSheet('close')}>Close goal</DangerLink>}
         </div>
       </main>
+
+      {/* ---- settings menu (top right) ---- */}
+      <SettingsMenu open={menuOpen} onClose={() => setMenuOpen(false)} title="Goal settings" subtitle={goal.name}>
+            {goal.plan && (
+              <MenuGroup label="Saving">
+                <MenuToggle
+                  icon={WalletIcon}
+                  title="Auto-save from MoMo"
+                  desc={`${ghs(goal.plan.amount, 0)} every ${per}`}
+                  on={goal.plan.autoSave}
+                  onChange={(v) => updateGoalSettings(goal.id, { autoSave: v }).catch((e) => toast(errorText(e)))}
+                  disabled={!canContribute}
+                />
+                <MenuToggle
+                  icon={BellIcon}
+                  title="Reminders"
+                  desc="Before each saving day"
+                  on={goal.plan.reminders}
+                  onChange={(v) => updateGoalSettings(goal.id, { reminders: v }).catch((e) => toast(errorText(e)))}
+                  disabled={!canContribute}
+                />
+              </MenuGroup>
+            )}
+            {SHOW_EMERGENCY && (
+              <MenuGroup label="Emergency protection">
+                <EmergencyControls
+                  goal={goal}
+                  toast={toast}
+                  onOpenPocket={() => {
+                    setMenuOpen(false)
+                    navigate('/adawise/pocket')
+                  }}
+                />
+              </MenuGroup>
+            )}
+            {canClose && (
+              <MenuDanger
+                label="Close goal"
+                onClick={() => {
+                  setMenuOpen(false)
+                  setSheet('close')
+                }}
+              />
+            )}
+      </SettingsMenu>
 
       {/* ---- sheets ---- */}
       <MoneySheet
@@ -349,6 +422,7 @@ export function GoalDetail() {
         mode="withdraw"
         title="Withdraw"
         to={goal.name}
+        initialAmount={goal.saved}
         max={goal.saved}
         run={(amt) => withdrawFromGoal(goal.id, amt)}
         onClose={() => setSheet(null)}
@@ -425,12 +499,10 @@ export function GoalDetail() {
 /** Owner: what to do with a partner who hasn't answered yet */
 function PendingPartnerSheet({ goal, partner, onClose, onToast }: { goal: Goal; partner: Partner | null; onClose: () => void; onToast: (m: string) => void }) {
   const [busy, setBusy] = useState<null | 'resend' | 'cancel'>(null)
-  const [editing, setEditing] = useState(false)
   // Keep the name while the sheet slides away
   const [last, setLast] = useState<Partner | null>(null)
   useEffect(() => {
     if (partner) setLast(partner)
-    else setEditing(false)
   }, [partner])
   const p = partner ?? last
   const run = async (kind: 'resend' | 'cancel') => {
@@ -452,36 +524,18 @@ function PendingPartnerSheet({ goal, partner, onClose, onToast }: { goal: Goal; 
     }
   }
   return (
-    <>
-      <Sheet open={partner !== null && !editing} onClose={() => !busy && onClose()} label="Pending invite">
+      <Sheet open={partner !== null} onClose={() => !busy && onClose()} label="Pending invite">
         <h2 className="mt-4 text-[20px] font-bold text-ada-dark">{p?.name}</h2>
         <p className="mt-1 text-[14px] text-muted">Hasn't accepted yet. They get an SMS with a link to join {goal.name}.</p>
         <div className="mt-5 flex flex-col gap-2">
           <PrimaryButton disabled={!!busy} onClick={() => void run('resend')}>
             {busy === 'resend' ? 'Sending…' : 'Send the invite again'}
           </PrimaryButton>
-          <button type="button" disabled={!!busy} onClick={() => setEditing(true)} className="h-[46px] w-full rounded-full text-[15px] font-semibold text-ada disabled:opacity-60">
-            Edit name, number or relationship
-          </button>
           <button type="button" disabled={!!busy} onClick={() => void run('cancel')} className="h-[46px] w-full rounded-full text-[15px] font-semibold text-[#c23a3a] disabled:opacity-60">
             {busy === 'cancel' ? 'Cancelling…' : 'Cancel invite'}
           </button>
         </div>
       </Sheet>
-      <EditInviteSheet
-        open={partner !== null && editing}
-        title="Edit invite"
-        initialName={p?.name ?? ''}
-        initialRole={p?.role}
-        initialRelationship={p?.relationship}
-        onSave={async (patch) => {
-          await editPartnerInvite(goal.id, p!.id!, patch)
-          onClose()
-        }}
-        onClose={() => setEditing(false)}
-        onToast={onToast}
-      />
-    </>
   )
 }
 
@@ -517,27 +571,51 @@ function SaveMeSheet({ open, goal, left, onClose, onToast }: { open: boolean; go
     }, 300)
   }
 
-  // The partner answers in their own app: follow the request until it settles
+  // The partner answers in their own app: follow the request until it settles.
+  // Realtime events say when it changes; REST checks are the fallback (every 4 s with the socket down, 30 s as a safety net with it up).
   useEffect(() => {
     if (stage !== 'waiting' || !request) return
     let live = true
-    const t = setInterval(async () => {
-      const r = await saveMeRequest(request.id).catch(() => undefined)
-      if (!live || !r || r.status === request.status) return
-      setRequest({ id: r.id, status: r.status })
-      if (r.status === 'completed') {
-        void refreshGoal(goal.id).catch(() => undefined)
-        void refreshSaveMe().catch(() => undefined)
-        onToast(`${r.partner_name ?? askLabel} sent ${ghs(amt)} to ${goal.name}`)
+    const apply = (status: SaveMeStatus, partnerName?: string | null) => {
+      if (!live || status === request.status) return
+      setRequest({ id: request.id, status })
+      if (status === 'completed') {
+        void refresh('goal', { goalId: goal.id }, { maxAge: 10_000 }).catch(() => undefined)
+        void refresh('saveme', {}, { maxAge: 0 }).catch(() => undefined)
+        onToast(`${partnerName ?? askLabel} sent ${ghs(amt)} to ${goal.name}`)
         close()
-      } else if (r.status === 'declined' || r.status === 'expired' || r.status === 'failed' || r.status === 'cancelled') {
-        onToast(r.status === 'declined' ? 'Request declined. Your Save Me count is unchanged' : r.status === 'expired' ? 'Request expired. Your Save Me count is unchanged' : 'The rescue payment didn’t go through')
+      } else if (status === 'declined' || status === 'expired' || status === 'failed' || status === 'cancelled') {
+        onToast(status === 'declined' ? 'Request declined. Your Save Me count is unchanged' : status === 'expired' ? 'Request expired. Your Save Me count is unchanged' : 'The rescue payment didn’t go through')
         close()
       }
-    }, 4000)
+    }
+    const check = async () => {
+      const r = await saveMeRequest(request.id).catch(() => undefined)
+      if (r) apply(r.status, r.partner_name)
+    }
+    const offEvent = connectionManager.onAppEvent((e) => {
+      if (e.data.request_id !== request.id) return
+      if (e.type === 'saveme.approved') apply('approved')
+      else if (e.type === 'saveme.declined') apply('declined')
+      else if (e.type === 'saveme.closed') apply(e.data.reason === 'cancelled' ? 'cancelled' : 'expired')
+    })
+    // Approved money arrives as a payment into this goal: confirm the request completed
+    const offPay = connectionManager.onPaymentEvent((e) => {
+      if (e.type === 'payment.settled' && e.data.goal_id === goal.id) void check()
+    })
+    let t: ReturnType<typeof setTimeout>
+    const tick = () => {
+      t = setTimeout(async () => {
+        await check()
+        if (live) tick()
+      }, connectionManager.isConnected() ? 30_000 : 4_000)
+    }
+    tick()
     return () => {
       live = false
-      clearInterval(t)
+      clearTimeout(t)
+      offEvent()
+      offPay()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, request])
@@ -757,30 +835,21 @@ function Action({ icon: I, label, onClick, badge, muted, divider, disabled }: { 
   )
 }
 
-/** Safety slice for this goal, the shared emergency pocket, and any emergency in progress */
-function EmergencySection({ goal, toast }: { goal: Goal; toast: (msg: string) => void }) {
+/** Any emergency in progress on this goal (stays on the page) */
+function EmergencyStatus({ goal }: { goal: Goal }) {
   const navigate = useNavigate()
   const state = useEmergencyState()
-  const pocket = usePocket()
-  const choices = useSliceChoices()
-  const pct = sliceOf(goal)
   const em = state.emergencies[goal.id]
   const active = em && em.status !== 'cancelled' ? em : undefined
   const per = goal.plan ? perLabel(goal.plan.frequency) : undefined
-  const example = goal.plan ? splitContribution(pct, goal.plan.amount, pocket.room) : undefined
-  const setSlice = (n: number) => setGoalSlice(goal.id, n).catch((e) => toast(errorText(e)))
-  const canContribute = goal.can?.contribute ?? !goal.completed
-  const [pocketOpen, setPocketOpen] = useState(false)
 
   return (
     <>
-      <SectionTitle title="Emergency protection" />
-      <PocketSheet open={pocketOpen} onClose={() => setPocketOpen(false)} />
       {active?.status === 'cooling' && (
         <button
           type="button"
           onClick={() => navigate(`/adawise/goal/${goal.id}/emergency`)}
-          className="mb-3 flex w-full items-center gap-3 rounded-[16px] bg-[#fff4d6] px-4 py-3 text-left active:brightness-95"
+          className="mt-3 flex w-full items-center gap-3 rounded-[16px] bg-[#fff4d6] px-4 py-3 text-left active:brightness-95"
         >
           <span className="text-[#8a6300]">
             <ClockIcon size={22} />
@@ -795,50 +864,87 @@ function EmergencySection({ goal, toast }: { goal: Goal; toast: (msg: string) =>
         </button>
       )}
       {active?.status === 'released' && (
-        <div className="mb-3 rounded-[16px] bg-ada-soft px-4 py-3 text-[13.5px] leading-relaxed text-ada-dark">
+        <div className="mt-3 rounded-[16px] bg-ada-soft px-4 py-3 text-[13.5px] leading-relaxed text-ada-dark">
           <b>Emergency declared {longDate(new Date(active.declaredAt))}.</b> Your saving streak is paused and your WiseBadges are safe.
           {active.topUp && ` Top-up plan: +${ghs(active.topUp.extra, 0)} a ${per ?? 'week'} for ${active.topUp.periods} ${per ?? 'week'}s.`}
         </div>
       )}
-      <div className={`${card} divide-y divide-[#eef0f1]`}>
-        <ToggleRow
+    </>
+  )
+}
+
+/** Safety slice for this goal and the shared emergency pocket (inside the settings menu) */
+function EmergencyControls({ goal, toast, onOpenPocket }: { goal: Goal; toast: (msg: string) => void; onOpenPocket: () => void }) {
+  const pocket = usePocket()
+  const choices = useSliceChoices()
+  const pct = sliceOf(goal)
+  const per = goal.plan ? perLabel(goal.plan.frequency) : undefined
+  const example = goal.plan ? splitContribution(pct, goal.plan.amount, pocket.room) : undefined
+  const setSlice = (n: number) => setGoalSlice(goal.id, n).catch((e) => toast(errorText(e)))
+  const canContribute = goal.can?.contribute ?? !goal.completed
+
+  const pocketPct = pocket.cap > 0 ? Math.min(100, (pocket.balance / pocket.cap) * 100) : 0
+
+  return (
+    <>
+      <div>
+        <MenuToggle
+          icon={LifebuoyIcon}
           title={`Safety slice${pct ? ` · ${pct}%` : ''}`}
           desc={
             !pct
-              ? `Put ${pocket.defaultSlice || EMERGENCY.defaultSlice}% of each payment into your emergency pocket`
+              ? `Save ${pocket.defaultSlice || EMERGENCY.defaultSlice}% of each payment for emergencies`
               : pocket.full
-                ? `Your pocket is at your ${ghs(pocket.cap, 0)} limit, so 100% of each payment goes to ${goal.name}`
+                ? 'Pocket full, 100% goes to this goal'
                 : example && per
-                  ? `${ghs(example.toPocket)} of each ${ghs(goal.plan!.amount, 0)} ${goal.plan!.frequency} payment goes to your pocket`
-                  : `${pct}% of each payment goes to your pocket`
+                  ? `${ghs(example.toPocket)} of each payment to your pocket`
+                  : `${pct}% of each payment to your pocket`
           }
           on={pct > 0}
           onChange={(v) => setSlice(v ? pocket.defaultSlice || EMERGENCY.defaultSlice : 0)}
           disabled={!canContribute}
         />
         {pct > 0 && canContribute && (
-          <div className="flex gap-2 px-4 py-3">
-            {choices.map((n) => (
-              <Chip key={n} selected={pct === n} onClick={() => setSlice(n)}>
-                {n}%
-              </Chip>
-            ))}
+          <div className="px-3 pb-3">
+            <div role="radiogroup" aria-label="Safety slice" className="flex rounded-full bg-[#e9eef0] p-[3px]">
+              {choices.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  role="radio"
+                  aria-checked={pct === n}
+                  onClick={() => setSlice(n)}
+                  className={`h-[30px] flex-1 rounded-full text-[13px] font-semibold transition ${pct === n ? 'bg-white text-ada-dark shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-muted'}`}
+                >
+                  {n}%
+                </button>
+              ))}
+            </div>
           </div>
         )}
-        <button type="button" onClick={() => setPocketOpen(true)} className="block w-full px-4 py-[14px] text-left active:bg-[#f7f9f9]">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="text-[15px] font-semibold text-ink">Emergency pocket</p>
-            <p className="text-[13px] font-semibold text-ink">
-              {ghs(pocket.balance)} <span className="font-medium text-muted">of {ghs(pocket.cap, 0)}</span>
-            </p>
-          </div>
-          <Progress value={(pocket.balance / pocket.cap) * 100} />
-          <p className="text-[12.5px] text-muted">Shared by all your goals. Stops growing at your {ghs(pocket.cap, 0)} limit. Tap to change it.</p>
-        </button>
       </div>
+      <button type="button" onClick={onOpenPocket} className="flex w-full items-center gap-3 px-3 py-[11px] text-left active:bg-[#eef2f3]">
+        <span className="grid size-[32px] shrink-0 place-items-center rounded-[10px] bg-white text-ada">
+          <VaultIcon size={18} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="text-[14.5px] font-semibold text-ink">Emergency pocket</span>
+            <span className="shrink-0 text-[12.5px] font-semibold text-ink">
+              {ghs(pocket.balance, 0)} <span className="font-medium text-muted">/ {ghs(pocket.cap, 0)}</span>
+            </span>
+          </span>
+          <span className="mt-[6px] block h-[5px] overflow-hidden rounded-full bg-[#dfe6e8]">
+            <span className="block h-full rounded-full bg-ada" style={{ width: `${pocketPct}%` }} />
+          </span>
+          <span className="mt-[5px] block text-[12px] text-muted">Shared by all goals · tap to change limit</span>
+        </span>
+        <ChevronRight size={16} className="shrink-0 text-dot" />
+      </button>
     </>
   )
 }
+
 
 
 const KIND: Record<Activity['kind'], { label: string; sign: 1 | -1 | 0; icon: ReactNode }> = {
@@ -910,7 +1016,7 @@ function AddPartnerSheet({ open, goal, onClose, onToast }: { open: boolean; goal
       return
     }
     // The invite is sent; a failed refresh shouldn't make it look like it wasn't (sending again would fail as a duplicate)
-    void refreshGoal(goal.id).catch(() => undefined)
+    void refreshAfter('goal.partners', { goalId: goal.id }).catch(() => undefined)
     onToast(`Invite sent to ${name}`)
     setBusy(false)
     close()

@@ -1,8 +1,8 @@
 // Adding people by name and MoMo number. Everyone added is saved to the user's contacts
 // (lib/goalStore.ts) so they can be picked again next time.
 import { useNavigate } from 'react-router-dom'
-import { useState } from 'react'
-import { Field } from './ada'
+import { useEffect, useState } from 'react'
+import { Field, PrimaryButton, Sheet } from './ada'
 import { auth } from '../lib/api'
 import { isPhone, toE164 } from '../lib/format'
 import { contactStore, type Contact } from '../lib/goalStore'
@@ -134,6 +134,72 @@ export function AddContact({
         </button>
       </div>
     </div>
+  )
+}
+
+/** Fix the name or number of someone picked while creating a goal or circle (before anything is sent) */
+export function EditContactSheet({
+  person,
+  taken = [],
+  title = 'Edit details',
+  onSave,
+  onClose,
+}: {
+  /** Who is being edited; null keeps the sheet closed */
+  person: Contact | null
+  /** Numbers already picked here (the person's own number is ignored) */
+  taken?: string[]
+  title?: string
+  onSave: (updated: Contact) => void
+  onClose: () => void
+}) {
+  const [last, setLast] = useState<Contact | null>(person)
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  useEffect(() => {
+    if (!person) return
+    setLast(person)
+    setName(person.name)
+    setPhone(toField(person.phone))
+  }, [person])
+
+  const p = person ?? last
+  const valid = isPhone(phone)
+  const mine = valid && toE164(phone) === toE164(auth.user()?.phone ?? '')
+  const dupe = valid && !!p && toE164(phone) !== toE164(p.phone) && taken.some((t) => toE164(t) === toE164(phone))
+  const problem = phone.trim() && !valid ? 'Use a Ghana mobile number' : mine ? "That's your own number" : dupe ? 'Already added' : ''
+  const changed = !!p && (name.trim() !== p.name || (valid && toE164(phone) !== toE164(p.phone)))
+  const ok = name.trim().length > 0 && valid && !problem && changed
+
+  const save = () => {
+    if (!ok || !p) return
+    onSave(contactStore.replace(p.phone, { name, phone }))
+    onClose()
+  }
+
+  return (
+    <Sheet open={person !== null} onClose={onClose} label={title}>
+      <h2 className="mt-4 text-[20px] font-bold text-ada-dark">{title}</h2>
+      <p className="mt-1 text-[14px] text-muted">Fix a typo or the wrong number. Nothing is sent until you finish.</p>
+      <div className="mt-4 flex flex-col gap-3">
+        <Field label="Name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} />
+        <Field
+          label="MoMo number"
+          placeholder="24 000 0000"
+          inputMode="tel"
+          prefix="+233"
+          value={phone}
+          error={!!problem}
+          hint={problem || undefined}
+          onChange={(e) => setPhone(e.target.value.replace(/[^\d ]/g, '').slice(0, 12))}
+        />
+      </div>
+      <div className="mt-5">
+        <PrimaryButton disabled={!ok} onClick={save}>
+          Save changes
+        </PrimaryButton>
+      </div>
+    </Sheet>
   )
 }
 

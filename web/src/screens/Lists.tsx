@@ -18,7 +18,7 @@ function ListShell({ title, subtitle, children, cta }: { title: string; subtitle
         <div className="px-4 pt-4">{children}</div>
       </main>
       {cta && (
-        <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">
+        <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
           <PrimaryButton onClick={() => navigate(cta.to)}>{cta.label}</PrimaryButton>
         </div>
       )}

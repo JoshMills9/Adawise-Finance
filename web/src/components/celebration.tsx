@@ -47,7 +47,7 @@ export type CelebrationFact = { label: string; value: string }
  * Use it in place of the progress ring once a goal or circle is complete.
  */
 export function Celebration({
-  eyebrow = 'Goal reached',
+  eyebrow,
   title,
   subtitle,
   facts = [],
@@ -85,8 +85,8 @@ export function Celebration({
         </motion.span>
       </div>
 
-      <p className="relative mt-3 text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#f5b83d]">{eyebrow}</p>
-      <h2 className="relative mt-1 text-[22px] font-bold leading-tight">{title}</h2>
+      {eyebrow && <p className="relative mt-3 text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#f5b83d]">{eyebrow}</p>}
+      <h2 className={`relative ${eyebrow ? 'mt-1' : 'mt-4'} text-[22px] font-bold leading-tight`}>{title}</h2>
       {subtitle && <p className="relative mx-auto mt-1 max-w-[290px] text-[13.5px] leading-snug text-white/70">{subtitle}</p>}
 
       {facts.length > 0 && (

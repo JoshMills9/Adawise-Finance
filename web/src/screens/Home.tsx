@@ -67,7 +67,7 @@ export function Home() {
 
   return (
     <div className="relative flex h-full flex-col bg-[#ebebeb]">
-      <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(120px+env(safe-area-inset-bottom))]">
+      <main className="min-h-0 flex-1 overflow-y-auto pb-[max(120px,env(safe-area-inset-bottom))]">
         {/* ---- White top section: header, wallet card, tabs ---- */}
         <section className="relative bg-white pb-2 shadow-[0_6px_10px_-6px_rgba(0,0,0,0.12)]">
           <div
@@ -204,7 +204,7 @@ function ProfileSheet({
             role="dialog"
             aria-modal="true"
             aria-label="Profile"
-            className="absolute inset-x-0 bottom-0 z-50 rounded-t-[24px] bg-white px-5 pb-[calc(28px+env(safe-area-inset-bottom))] pt-3"
+            className="absolute inset-x-0 bottom-0 z-50 rounded-t-[24px] bg-white px-5 pb-[max(28px,env(safe-area-inset-bottom))] pt-3"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -248,7 +248,7 @@ function BottomNav({ onDisabled }: { onDisabled: () => void }) {
   )
 
   return (
-    <nav className="absolute inset-x-0 bottom-0 z-20 rounded-t-[20px] bg-white pb-[calc(10px+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+    <nav className="absolute inset-x-0 bottom-0 z-20 rounded-t-[20px] bg-white pb-[max(10px,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
       <div className="flex items-start">
         {item('Home', HomeIcon, true)}
         {item('Transfers', TransfersIcon)}

@@ -2,6 +2,8 @@
 // and wraps the calls each screen makes. Results land in the stores in goalStore.ts.
 import { api, ApiError, auth, firstDetail, fromMoney, list, toMoney, type ApiUser, type PaymentAttempt } from './api'
 import { connectionManager } from '../realtime/connectionManager'
+import { onboarding } from './onboarding'
+import { invalidate, markFresh, refreshAfter, registerFetchers } from './sync'
 import { waitForPaymentRT } from '../realtime/paymentWaiter'
 import { ghs, type Relationship, type Activity, type SupportedGoal, type Circle, type Frequency, type Goal, type GoalType, type Notice, type Partner } from './demoData'
 import { firstName, initials, iso, isPhone, toE164 } from './format'
@@ -240,12 +242,17 @@ export function toWalletFeed(records: ApiRecord[]): WalletEntry[] {
 
 /* ---------- auth ---------- */
 
-type SessionResponse = { token: string; user_id: string; phone: string; name: string }
+/** `onboarded`: has a goal or circle; missing on older backends */
+type SessionResponse = { token: string; user_id: string; phone: string; name: string; onboarded?: boolean }
 
 export async function signIn(phone: string, name: string): Promise<ApiUser> {
   const res = await api.post<SessionResponse>('/auth/session', { phone, name })
   const user = { user_id: res.user_id, phone: res.phone, name: res.name }
   auth.set(res.token, user)
+  // A new session starts with nothing counted as fresh (another user may have signed in on this device)
+  invalidate()
+  forgetPinStatus()
+  onboarding.setFromServer(res.onboarded)
   connectionManager.openFor()
   return user
 }
@@ -262,16 +269,18 @@ export async function refreshGoals() {
 /** One goal's detail and activity (used by the goal screen) */
 type ApiMilestones = { months_elapsed: number; interest_paid_total: string; items: { months: number; status: string }[] }
 
-export async function refreshGoal(id: string) {
+export async function refreshGoal(id: string, { activity = true, milestones = true }: { activity?: boolean; milestones?: boolean } = {}) {
   const [g, records, ms] = await Promise.all([
     api.get<ApiGoal>(`/goals/${id}/`),
-    list<ApiRecord>(`/goals/${id}/activity/`, {}, 2),
-    api.get<ApiMilestones>(`/goals/${id}/milestones/`).catch(() => null),
+    activity ? list<ApiRecord>(`/goals/${id}/activity/`, {}, 1) : null,
+    milestones ? api.get<ApiMilestones>(`/goals/${id}/milestones/`).catch(() => null) : null,
   ])
   const prev = goalStore.all().find((x) => x.id === id)
+  // A circle member's goal is shown under its circle, never in My goals
+  if (g.circle_id && !prev) return
   goalStore.upsert({
     ...toGoal(g, prev),
-    activity: toGoalActivity(records),
+    activity: records ? toGoalActivity(records) : prev?.activity,
     milestones: ms
       ? { months: ms.months_elapsed, interest: fromMoney(ms.interest_paid_total), earned: ms.items.filter((m) => m.status === 'earned').map((m) => m.months) }
       : prev?.milestones,
@@ -294,12 +303,7 @@ export async function refreshWallet() {
   walletStore.replace({ balance: fromMoney(balance.balance), activity: toWalletFeed(records), summary })
 }
 
-/** Everything the Adawise home and tabs show. One failing area doesn't stop the others. */
-export async function refreshAdawise() {
-  const results = await Promise.allSettled([refreshGoals(), refreshWallet(), refreshCircles(), refreshCircleInvites(), refreshNotices(), refreshSaveMe(), refreshBadges(), refreshProfile(), refreshPrefs(), refreshPocket(), refreshSupporting()])
-  const failed = results.find((r) => r.status === 'rejected')
-  if (failed) throw failed.reason
-}
+/* Screens load through lib/sync.ts (ensure / refreshAfter), which calls these fetchers only for stale or changed data */
 
 /* ---------- notifications ---------- */
 
@@ -364,17 +368,30 @@ export const cancelSaveMe = (id: string) => api.post<ApiSaveMe>(`/saveme/request
 
 /* ---------- WiseBadges and profile ---------- */
 
-type ApiBadges = { badges: { months: number; status: string; earned_on: string | null; percent: number }[] }
+type ApiBadges = {
+  earned_count: number
+  total: number
+  interest_paid_total: string
+  next_milestone: { months: number; progress_months: number; percent: number } | null
+  badges: { key: string; months: number; name: string; status: 'locked' | 'earned' | string; earned_on: string | null; percent: number }[]
+}
 
 export async function refreshBadges() {
   const b = await api.get<ApiBadges>('/badges/')
   badgeStore.replace(
-    b.badges.map((x) => ({
-      months: x.months,
-      earned: x.status === 'earned',
-      earnedOn: x.earned_on ?? undefined,
-      now: Math.min(x.months, Math.floor((x.percent / 100) * x.months)),
-    })),
+    b.badges.map((x) => {
+      const earned = x.status === 'earned'
+      const pct = earned ? 100 : Math.max(0, Math.min(100, x.percent))
+      return {
+        months: x.months,
+        name: x.name,
+        earned,
+        earnedOn: x.earned_on ?? undefined,
+        // Months saved towards this badge, from the API's percent (kept fractional so the bar matches it exactly)
+        now: (pct / 100) * x.months,
+      }
+    }),
+    { interestPaid: fromMoney(b.interest_paid_total) },
   )
 }
 
@@ -387,11 +404,12 @@ export async function refreshProfile() {
 
 /* ---------- your preferences (/me) ---------- */
 
-type ApiMe = { prefers_interest_free?: boolean }
+type ApiMe = { prefers_interest_free?: boolean; onboarded?: boolean }
 
 export async function refreshPrefs() {
   const me = await api.get<ApiMe>('/me')
   prefsStore.replace({ interestFree: !!me.prefers_interest_free })
+  onboarding.setFromServer(me.onboarded)
 }
 
 /** The "Interest-free savings" switch. Only affects goals created afterwards. Optimistic, rolled back if refused. */
@@ -524,14 +542,14 @@ export async function withdrawFromPocket(amount: number, pin?: string) {
     inWallet = amount
   }
   try {
-    await withdrawFromWallet(amount, pin)
+    await withdrawFromWallet(amount, pin, { refresh: false })
   } catch (e) {
-    await Promise.all([refreshWallet(), refreshPocket()]).catch(() => undefined)
+    await refreshAfter('pocket.withdrawal').catch(() => undefined)
     if (isPinError(e)) throw e // the money waits in the wallet; the retry asks for the PIN and only does the MoMo step
     throw new ApiError(`Your ${ghs(amount)} left the pocket and is in your Adawise wallet, but sending it to MoMo didn't work. Try again to finish.`, 422, 'pocket_momo_failed')
   }
   inWallet = null
-  await refreshPocket()
+  await refreshAfter('pocket.withdrawal')
 }
 
 /* ---------- WiseCircles ---------- */
@@ -645,14 +663,16 @@ function toCircleActivity(rows: ApiCircleActivity[]): Circle['activity'] {
   })
 }
 
-export async function refreshCircle(id: string) {
-  const [c, feed] = await Promise.all([
-    api.get<ApiCircle>(`/circles/${id}/`),
-    list<ApiCircleActivity>(`/circles/${id}/activity/`, {}, 2).catch(() => null), // the circle still opens without its feed
-  ])
-  // Your goal in the circle says whether its money can be withdrawn yet
-  const mine = c.my_goal_id ? await api.get<ApiGoal>(`/goals/${c.my_goal_id}/`).catch(() => null) : null
+export async function refreshCircle(id: string, { feed: withFeed = true }: { feed?: boolean } = {}) {
   const prev = circleStore.all().find((x) => x.id === id)
+  // Your goal in the circle says whether its money can be withdrawn yet; fetched alongside when its id is already known
+  const myGoal = (goalId?: string | null) => (goalId ? api.get<ApiGoal>(`/goals/${goalId}/`).catch(() => null) : Promise.resolve(null))
+  const [c, feed, early] = await Promise.all([
+    api.get<ApiCircle>(`/circles/${id}/`),
+    withFeed ? list<ApiCircleActivity>(`/circles/${id}/activity/`, {}, 1).catch(() => null) : null, // the circle still opens without its feed
+    myGoal(prev?.myGoalId),
+  ])
+  const mine = early ?? (c.my_goal_id && c.my_goal_id !== prev?.myGoalId ? await myGoal(c.my_goal_id) : null)
   const circle = {
     ...toCircle(c, undefined, prev),
     myWithdraw: mine
@@ -685,7 +705,8 @@ export async function createCircle(input: NewCircleInput): Promise<Circle> {
   if (!c || typeof c !== 'object' || !('id' in c)) throw new ApiError('Adawise sent back something unexpected. Check your circles before trying again.', 502, 'bad_response')
   const circle = { ...toCircle(c, new Date().toISOString()), icon: input.icon }
   circleStore.upsert(circle)
-  void refreshGoals().catch(() => undefined) // the circle made you a goal
+  markFresh('circle', { circleId: circle.id })
+  onboarding.markCreated() // the backend now counts this user as onboarded; no refetch needed
   return circle
 }
 
@@ -733,7 +754,6 @@ export async function acceptCircleInvite(inviteId: string): Promise<Circle> {
   circleInviteStore.remove(inviteId)
   const circle = toCircle(c, new Date().toISOString())
   circleStore.upsert(circle)
-  void refreshGoals().catch(() => undefined)
   return circle
 }
 
@@ -752,19 +772,19 @@ export type InvitePatch = { name?: string; phone?: string }
 /** Owner only, while they're still "invited". A new phone number gets a fresh SMS (counted against the daily cap), a name change sends nothing. */
 export async function editCircleInvite(circleId: string, memberId: string, patch: InvitePatch) {
   await api.patch(`/circles/${circleId}/members/${memberId}/`, { name: patch.name?.trim(), phone: patch.phone ? toE164(patch.phone) : undefined })
-  await refreshCircle(circleId)
+  await refreshAfter('circle.members', { circleId })
 }
 
 /** Owner only: withdraws a pending invite (409 if they've already joined) */
 export async function cancelCircleInvite(circleId: string, memberId: string) {
   await api.delete(`/circles/${circleId}/members/${memberId}/`)
-  await refreshCircle(circleId)
+  await refreshAfter('circle.members', { circleId })
 }
 
 export async function inviteToCircle(circleId: string, people: Person[]) {
   await api.post(`/circles/${circleId}/members/`, { members: toNamed(people) })
   // They're added; a failed refresh shouldn't make it look like they weren't
-  await refreshCircle(circleId).catch(() => undefined)
+  await refreshAfter('circle.members', { circleId }).catch(() => undefined)
 }
 
 /** Your goal in a circle → MoMo, once it's unlocked (same lock rules as any goal) */
@@ -772,15 +792,13 @@ export async function withdrawFromCircle(circle: Circle, amount: number) {
   if (!circle.myGoalId) throw new ApiError("Your goal in this circle isn't ready yet. Try again in a moment.", 400)
   const p = await api.post<PaymentAttempt>(`/goals/${circle.myGoalId}/withdrawals/`, { amount: toMoney(amount) }, { idempotent: true })
   await waitForPaymentRT(p)
-  await Promise.all([refreshCircle(circle.id), refreshWallet()])
+  await refreshAfter('circle.withdrawal', { circleId: circle.id })
 }
 
 /** Adding money to a circle pays into your own goal in it */
 export async function contributeToCircle(circle: Circle, amount: number) {
   if (!circle.myGoalId) throw new ApiError("Your goal in this circle isn't ready yet. Try again in a moment.", 400)
-  const taken = await contributeToGoal(circle.myGoalId, amount)
-  await refreshCircle(circle.id)
-  return taken
+  return contributeToGoal(circle.myGoalId, amount, { circleId: circle.id })
 }
 
 /* ---------- money movement (MoMo approval is simulated by the backend's provider) ---------- */
@@ -791,19 +809,19 @@ const isAttempt = (x: unknown): x is PaymentAttempt => !!x && typeof x === 'obje
 export async function depositToWallet(amount: number) {
   const p = await api.post<PaymentAttempt>('/wallet/topups/', { amount: toMoney(amount) }, { idempotent: true })
   await waitForPaymentRT(p)
-  await refreshWallet()
+  await refreshAfter('wallet.deposit')
 }
 
 /** Adawise wallet → MoMo. The server checks the withdrawal PIN (when it has the PIN switched on). */
-export async function withdrawFromWallet(amount: number, pin?: string) {
+export async function withdrawFromWallet(amount: number, pin?: string, { refresh = true }: { refresh?: boolean } = {}) {
   const p = await api.post<PaymentAttempt>('/wallet/withdrawals/', { amount: toMoney(amount), ...(pin && { withdrawal_pin: pin }) }, { idempotent: true })
   await waitForPaymentRT(p)
-  await refreshWallet()
+  if (refresh) await refreshAfter('wallet.withdrawal')
 }
 
 /* ---------- "Adawise wallet" on Home: the wallet plus every unlocked goal and circle ---------- */
 
-type Part = { goalId?: string; name: string; amount: number }
+type Part = { goalId?: string; circleId?: string; name: string; amount: number }
 // The parts already sent, so a retry after a failure only sends what's left
 let available: { total: number; parts: Part[]; done: number } | null = null
 
@@ -813,7 +831,7 @@ async function planAvailable(amount: number): Promise<Part[]> {
   const open = goals
     .filter((g) => g.status !== 'closed' && g.can_withdraw && fromMoney(g.balance) > 0)
     .sort((a, b) => Number(b.status === 'completed') - Number(a.status === 'completed') || fromMoney(b.balance) - fromMoney(a.balance))
-  const sources: Part[] = [{ name: 'Adawise wallet', amount: fromMoney(w.balance) }, ...open.map((g) => ({ goalId: g.id, name: g.name, amount: fromMoney(g.balance) }))]
+  const sources: Part[] = [{ name: 'Adawise wallet', amount: fromMoney(w.balance) }, ...open.map((g) => ({ goalId: g.id, circleId: g.circle_id ?? undefined, name: g.name, amount: fromMoney(g.balance) }))]
   const parts: Part[] = []
   let left = Math.round(amount * 100)
   for (const s of sources) {
@@ -846,7 +864,7 @@ export async function withdrawAvailable(amount: number, pin?: string) {
   } catch (e) {
     const sent = plan.parts.slice(0, plan.done).reduce((t, p) => t + p.amount, 0)
     if (!sent) available = null // nothing moved: the next try starts over
-    await Promise.all([refreshGoals(), refreshWallet(), refreshCircles()]).catch(() => undefined)
+    await refreshAfter('available.withdrawal', {}, { circlesTouched: touchedCircles(plan.parts.slice(0, plan.done + 1)) }).catch(() => undefined)
     if (sent > 0 && !isPinError(e)) {
       const part = plan.parts[plan.done]!
       throw new ApiError(`${ghs(sent)} is on its way to MoMo, but the ${ghs(part.amount)} from ${part.name} didn't go through (${errorText(e)}). Try again to send the rest.`, 422, 'partial_withdrawal')
@@ -854,14 +872,16 @@ export async function withdrawAvailable(amount: number, pin?: string) {
     throw e
   }
   available = null
-  await Promise.all([refreshGoals(), refreshWallet(), refreshCircles()])
+  await refreshAfter('available.withdrawal', {}, { circlesTouched: touchedCircles(plan.parts) })
 }
+
+const touchedCircles = (parts: Part[]) => [...new Set(parts.flatMap((p) => (p.circleId ? [p.circleId] : [])))]
 
 /** Goal → MoMo (lock rules are enforced by the backend) */
 export async function withdrawFromGoal(goalId: string, amount: number) {
   const p = await api.post<PaymentAttempt>(`/goals/${goalId}/withdrawals/`, { amount: toMoney(amount) }, { idempotent: true })
   await waitForPaymentRT(p)
-  await Promise.all([refreshGoal(goalId), refreshWallet()])
+  await refreshAfter('goal.withdrawal', { goalId })
 }
 
 type ContributionResult = { amount?: string; capped?: boolean; requested_amount?: string; payment_attempt?: PaymentAttempt }
@@ -871,13 +891,14 @@ type ContributionResult = { amount?: string; capped?: boolean; requested_amount?
  * Locked goals and circles only take what's left to reach the target: the server caps the amount,
  * so this returns what was actually saved.
  */
-export async function contributeToGoal(goalId: string, amount: number): Promise<number> {
+export async function contributeToGoal(goalId: string, amount: number, { circleId }: { circleId?: string } = {}): Promise<number> {
   const res = await api.post<ContributionResult>(`/goals/${goalId}/contributions/`, { amount: toMoney(amount), source: 'momo' }, { idempotent: true })
   const attempt = isAttempt(res) ? res : isAttempt(res?.payment_attempt) ? res.payment_attempt : null
   if (attempt) await waitForPaymentRT(attempt)
   const taken = fromMoney(attempt?.amount ?? res?.amount) || amount
-  // The server may have moved a safety slice from the goal into the pocket
-  await Promise.all([refreshGoal(goalId), refreshWallet(), refreshPocket().catch(() => undefined)])
+  // The server may have moved a safety slice from the goal into the pocket; only then is the pocket refetched
+  const slice = (goalStore.all().find((g) => g.id === goalId)?.slicePercent ?? 0) > 0
+  await (circleId ? refreshAfter('circle.contribution', { circleId }, { slice }) : refreshAfter('goal.contribution', { goalId }, { slice }))
   return res?.capped || taken < amount ? taken : amount
 }
 
@@ -908,7 +929,21 @@ export type PinStatus = {
   lockedFor: number
 }
 
+// Asked each time a withdraw sheet opens; the answer rarely changes, so keep it a few minutes
+let pinStatusCache: { at: number; status: PinStatus } | null = null
+const PIN_STATUS_MAX_AGE = 5 * 60_000
+export const forgetPinStatus = () => {
+  pinStatusCache = null
+}
+
 export async function withdrawPinStatus(): Promise<PinStatus> {
+  if (pinStatusCache && Date.now() - pinStatusCache.at < PIN_STATUS_MAX_AGE && pinStatusCache.status.lockedFor === 0) return pinStatusCache.status
+  const status = await fetchPinStatus()
+  pinStatusCache = { at: Date.now(), status }
+  return status
+}
+
+async function fetchPinStatus(): Promise<PinStatus> {
   const s = await api.get<ApiPinStatus>('/me/withdrawal-pin/')
   const locked = flag(s, 'locked', 'is_locked') ?? false
   const until = typeof s.locked_until === 'string' ? (Date.parse(s.locked_until) - Date.now()) / 1000 : undefined
@@ -919,6 +954,7 @@ export async function withdrawPinStatus(): Promise<PinStatus> {
 /** Creates the PIN (the server keeps only a hash) */
 export async function createWithdrawPin(pin: string) {
   await api.post('/me/withdrawal-pin/', { pin })
+  pinStatusCache = { at: Date.now(), status: { hasPin: true, lockedFor: 0 } }
 }
 
 /**
@@ -927,7 +963,10 @@ export async function createWithdrawPin(pin: string) {
  * itself: the server checks current_pin, counts a wrong one and locks after too many.
  */
 export async function verifyWithdrawPin(pin: string) {
-  await api.post('/me/withdrawal-pin/', { current_pin: pin, pin })
+  await api.post('/me/withdrawal-pin/', { current_pin: pin, pin }).catch((e) => {
+    forgetPinStatus() // a wrong PIN may have locked it: ask the server next time
+    throw e
+  })
 }
 
 /* ---------- goals ---------- */
@@ -965,6 +1004,7 @@ export async function createGoal(input: NewGoalInput): Promise<Goal> {
   })
   const goal = { ...toGoal(g), activity: [] }
   goalStore.upsert(goal)
+  onboarding.markCreated() // the backend now counts this user as onboarded; no refetch needed
   return goal
 }
 
@@ -1025,7 +1065,7 @@ export function errorText(e: unknown) {
 export async function closeGoal(goalId: string) {
   await api.post(`/goals/${goalId}/close/`)
   goalStore.remove(goalId)
-  void refreshWallet().catch(() => undefined)
+  invalidate('goalDetail', { goalId })
 }
 
 /** Sends what's left in the goal to MoMo, then closes it */
@@ -1038,7 +1078,7 @@ export async function withdrawAllAndClose(goal: Goal) {
 export async function leaveCircle(circleId: string) {
   await api.post(`/circles/${circleId}/leave/`)
   circleStore.remove(circleId)
-  await refreshGoals()
+  await refreshAfter('circle.leave')
 }
 
 /** Owner only, while they're still "invited"; same rules as editing a circle invite (a new number gets a fresh SMS) */
@@ -1049,7 +1089,7 @@ export async function editPartnerInvite(goalId: string, partnerId: string, patch
     role: patch.role,
     relationship: patch.relationship, // "" clears it
   })
-  await refreshGoal(goalId)
+  await refreshAfter('goal.partners', { goalId })
 }
 
 /** Sends a fresh SMS link to a partner who hasn't answered yet (throttled, and capped per day: 429 invite_limit) */
@@ -1059,5 +1099,26 @@ export async function resendPartnerInvite(goalId: string, partnerId: string) {
 
 export async function removePartner(goalId: string, partnerId: string) {
   await api.delete(`/goals/${goalId}/partners/${partnerId}/`)
-  await refreshGoal(goalId)
+  await refreshAfter('goal.partners', { goalId })
 }
+
+/* ---------- registered with lib/sync.ts: what each resource fetches ---------- */
+
+registerFetchers({
+  goals: () => refreshGoals(),
+  wallet: () => refreshWallet(),
+  circles: () => refreshCircles(),
+  circleInvites: () => refreshCircleInvites(),
+  notices: () => refreshNotices(),
+  saveme: () => refreshSaveMe(),
+  badges: () => refreshBadges(),
+  profile: () => refreshProfile(),
+  me: () => refreshPrefs(),
+  pocket: () => refreshPocket(),
+  supporting: () => refreshSupporting(),
+  goalDetail: ({ goalId }) => refreshGoal(goalId!),
+  goal: ({ goalId }) => refreshGoal(goalId!, { milestones: false }),
+  goalInfo: ({ goalId }) => refreshGoal(goalId!, { activity: false, milestones: false }),
+  circle: ({ circleId }) => refreshCircle(circleId!),
+  circleInfo: ({ circleId }) => refreshCircle(circleId!, { feed: false }),
+})

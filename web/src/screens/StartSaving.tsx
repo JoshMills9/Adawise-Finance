@@ -390,7 +390,7 @@ function Wizard({
       </div>
 
       {step > 0 && (
-        <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">
+        <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
           <PrimaryButton disabled={!valid} onClick={() => (step < 3 ? go(step + 1) : setPaying(true))}>
             {step < 3 ? 'Continue' : `Start my goal · Pay ${ghs(depositAmt)}`}
           </PrimaryButton>
@@ -470,7 +470,7 @@ function Resume({ goal, onLeave, onFresh, onDone }: { goal: UnfundedGoal; onLeav
           Start a different goal instead
         </button>
       </div>
-      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">
+      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
         <PrimaryButton disabled={!ok} onClick={() => setPaying(true)}>
           Pay {ghs(amt)} and start
         </PrimaryButton>

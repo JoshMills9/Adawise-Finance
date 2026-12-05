@@ -12,7 +12,7 @@ import { contributeToGoal, createGoal, errorText, invitePartner, setPocketBuffer
 import { useThemeColor } from '../lib/useThemeColor'
 import { onboarding } from '../lib/onboarding'
 import { Glyph } from '../components/goalIcons'
-import { AddContact, SaveTogetherLink } from '../components/contacts'
+import { AddContact, EditContactSheet, SaveTogetherLink } from '../components/contacts'
 import { prefsStore, useContacts, usePrefs } from '../lib/goalStore'
 import {
   ADA_DARK,
@@ -219,7 +219,7 @@ export function NewGoal() {
       </div>
 
       {/* Footer actions */}
-      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">
+      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
         <PrimaryButton
           disabled={!valid}
           onClick={() => {
@@ -492,6 +492,9 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
   const add = (c: { name: string; phone: string }) => !full && !has(c.phone) && set({ partners: [...list, { ...c, role: 'supporter' }] })
   const remove = (phone: string) => set({ partners: list.filter((p) => toE164(p.phone) !== toE164(phone)) })
   const toggle = (c: { name: string; phone: string }) => (has(c.phone) ? remove(c.phone) : add(c))
+  const [editing, setEditing] = useState<DraftPartner | null>(null)
+  const saveEdit = (u: { name: string; phone: string }) =>
+    editing && set({ partners: list.map((x) => (toE164(x.phone) === toE164(editing.phone) ? { ...x, name: u.name, phone: u.phone } : x)) })
 
   return (
     <>
@@ -557,6 +560,13 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
                     </span>
                     <button
                       type="button"
+                      onClick={() => setEditing(p)}
+                      className="h-8 rounded-full px-3 text-[13px] font-semibold text-ada active:bg-ada-soft"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
                       aria-label={`Remove ${p.name}`}
                       onClick={() => remove(p.phone)}
                       className="grid size-8 place-items-center rounded-full text-muted active:bg-[#eef2f4]"
@@ -582,6 +592,7 @@ function StepPartner({ d, set, onGuide }: { d: Draft; set: (p: Partial<Draft>) =
         </div>
       )}
 
+      <EditContactSheet person={editing} taken={list.map((x) => x.phone)} title="Edit partner" onSave={saveEdit} onClose={() => setEditing(null)} />
       <SaveTogetherLink />
     </>
   )
@@ -694,7 +705,7 @@ function Success({ goal, deposit, onDone }: { goal: Goal; deposit: number; onDon
         </div>
       </div>
 
-      <div className="px-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
+      <div className="px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
         <PrimaryButton onClick={onDone}>Go to my goals</PrimaryButton>
       </div>
     </div>

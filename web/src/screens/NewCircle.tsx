@@ -31,7 +31,7 @@ import { useContacts } from '../lib/goalStore'
 import { contributeToCircle, createCircle } from '../lib/adawise'
 import { useThemeColor } from '../lib/useThemeColor'
 import { Glyph } from '../components/goalIcons'
-import { AddContact } from '../components/contacts'
+import { AddContact, EditContactSheet } from '../components/contacts'
 
 const STEPS = ['Circle', 'Goal', 'Members', 'Review'] as const
 
@@ -85,6 +85,7 @@ export function NewCircle() {
   const contacts = useContacts()
   const isMember = (phone: string) => d.members.some((m) => toE164(m.phone) === toE164(phone))
   const membersFull = d.members.length >= MAX_CIRCLE_MEMBERS - 1
+  const [editingMember, setEditingMember] = useState<{ name: string; phone: string } | null>(null)
   // Set once the circle exists on the server, so a retried first saving doesn't create it twice
   const saved = useRef<Circle | null>(null)
 
@@ -240,6 +241,44 @@ export function NewCircle() {
                     onAdd={(c) => !isMember(c.phone) && set({ members: [...d.members, c] })}
                   />
                 )}
+                {d.members.length > 0 && (
+                  <>
+                    <p className="mt-6 text-[14px] font-semibold text-ada-dark">{d.members.length === 1 ? 'Your member' : 'Your members'}</p>
+                    <div className={`${card} mt-2 divide-y divide-[#eef0f1] overflow-hidden`}>
+                      {d.members.map((m) => (
+                        <div key={m.phone} className="flex items-center gap-3 px-4 py-3">
+                          <Avatar initials={initials(m.name)} size={36} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[15px] font-semibold text-ink">{m.name}</span>
+                            <span className="block text-[12.5px] text-muted">{localPhone(m.phone)}</span>
+                          </span>
+                          <button type="button" onClick={() => setEditingMember(m)} className="h-8 rounded-full px-3 text-[13px] font-semibold text-ada active:bg-ada-soft">
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${m.name}`}
+                            onClick={() => set({ members: d.members.filter((x) => toE164(x.phone) !== toE164(m.phone)) })}
+                            className="grid size-8 place-items-center rounded-full text-muted active:bg-[#eef2f4]"
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                              <path d="M6 6l12 12M18 6 6 18" />
+                            </svg>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+                <EditContactSheet
+                  person={editingMember}
+                  taken={d.members.map((m) => m.phone)}
+                  title="Edit member"
+                  onSave={(u) =>
+                    editingMember && set({ members: d.members.map((x) => (toE164(x.phone) === toE164(editingMember.phone) ? u : x)) })
+                  }
+                  onClose={() => setEditingMember(null)}
+                />
                 <div className={`${card} mt-4`}>
                   <ToggleRow
                     title="Show amounts to members"
@@ -300,7 +339,7 @@ export function NewCircle() {
         </AnimatePresence>
       </div>
 
-      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">
+      <div className="shrink-0 border-t border-[#e6ebec] bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
         <PrimaryButton
           disabled={!valid}
           onClick={() => {
