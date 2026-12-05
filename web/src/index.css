@@ -114,11 +114,6 @@ body,
   .pwa-pb {
     padding-bottom: calc(max(env(safe-area-inset-bottom), 24px) + 44px);
   }
-  /* The tab bar's white surface must still reach the bottom edge, so lift its
-     contents with extra padding inside the bar rather than a separate class. */
-  .ada-tab-nav {
-    padding-bottom: calc(max(env(safe-area-inset-bottom), 26px) + 44px);
-  }
 }
 
 html,
@@ -261,4 +256,12 @@ button:disabled {
   .ada-tab-btn { padding-top: 8px; }
   .ada-tab-icon svg { width: 22px; height: 22px; }
   .ada-tab-lbl { font-size: 11px; }
+}
+
+/* Home-screen PWA: lift the tab bar contents clear of the iOS home indicator,
+   matching the MoMo bottom nav. Placed after the base/short rules above so it
+   wins the cascade (equal specificity → later source order). The white bar still
+   reaches the bottom edge; only its padding grows. */
+@media (display-mode: standalone) {
+  .ada-tab-nav { padding-bottom: calc(max(env(safe-area-inset-bottom), 26px) + 44px); }
 }
