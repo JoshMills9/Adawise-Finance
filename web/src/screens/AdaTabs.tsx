@@ -425,6 +425,7 @@ export function ProfileTab() {
         />
         */}
         <Row label="Save Me" note={`${saveMe.left} of ${saveMe.allowed} left this year`} />
+        <Row label="User manual" onClick={() => navigate('/adawise/manual')} />
         <Row label="Help & Support" onClick={() => navigate('/adawise/support')} />
         <Row
           label="Back to MoMo"
