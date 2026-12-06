@@ -160,9 +160,9 @@ export function buildCircleChat({ onPay, userName }: { onPay: () => void; userNa
     {
       id: 'name',
       ask: () => (
-        <Say>
-          {userName ? `${userName}, let's` : "Let's"} start a WiseCircle — a group saving together, each towards their own goal. What's it for?
-        </Say>
+      <Say>
+        {userName ? `Hey ${userName} 👋, let's start a WiseCircle!` : "Let's start a WiseCircle!"} It's a group where everyone saves together towards their own goals. What are you saving for?
+      </Say>
       ),
       echo: (d) => (
         <span className="inline-flex items-center gap-[6px]">

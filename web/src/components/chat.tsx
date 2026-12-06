@@ -2,7 +2,7 @@
 // creating goals and circles. A flow is a declarative list of steps; each step shows an
 // "Ada" message, offers quick-reply buttons (no free typing in the chat itself) and, when
 // a value genuinely needs typing — a custom name, an amount, a phone number — opens a sheet.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { Avatar, BackPath, Check, Field, PrimaryButton, Sheet, card } from './ada'
@@ -99,22 +99,46 @@ export function ChatFlow<D>({
 
   // Scroll only the message thread — never the document — so the fixed header stays put.
   const threadRef = useRef<HTMLDivElement>(null)
-  const scrollThreadToEnd = (smooth = true) => {
+  // The scroll anchor. Default behaviour is to scroll to the end (the normal forward flow).
+  // While editing a past answer, this ref points at that answer's bubble so the thread holds
+  // it — and the question above it — in view instead of snapping back to the bottom. A null
+  // `editRef.current` *is* the 'end' anchor, so every existing call site stays correct.
+  const editRef = useRef<HTMLDivElement>(null)
+  const prefersReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const scrollToAnchor = (smooth = true) => {
     const t = threadRef.current
-    if (t) t.scrollTo({ top: t.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+    if (!t) return
+    const behavior: ScrollBehavior = smooth && !prefersReduced() ? 'smooth' : 'auto'
+    const anchor = editRef.current
+    if (!anchor) {
+      t.scrollTo({ top: t.scrollHeight, behavior })
+      return
+    }
+    // Place the edited bubble in the upper third of the *visible* band (the thread's own
+    // client height already excludes the header and the docked composer, and the keyboard
+    // covers nothing above the composer) so the question above it fits and the composer below
+    // has room. getBoundingClientRect keeps this correct no matter the current scroll offset.
+    const band = t.clientHeight
+    const delta = anchor.getBoundingClientRect().top - t.getBoundingClientRect().top
+    const top = Math.max(0, t.scrollTop + delta - band / 3)
+    t.scrollTo({ top, behavior })
   }
-  // Keep the newest message in view as the conversation grows or an edit resets the dock.
+  // Keep the anchor in view as the conversation grows, or as an edit opens/closes. On the
+  // forward flow this runs synchronously (scroll to the new bottom, exactly as before); when
+  // an edit engages we wait a frame so the edited bubble has laid out before we position it.
   useLayoutEffect(() => {
-    scrollThreadToEnd()
+    if (editingId) requestAnimationFrame(() => scrollToAnchor())
+    else scrollToAnchor()
   }, [frontierId, thinking, editingId])
 
-  // Re-pin the latest question + input line to the bottom of the thread. Called only on
-  // focus and when the keyboard actually opens (via ChatShell → useVisualViewport) — never
-  // from raw scroll/resize noise. Defer a frame (and once more after ~150ms) so it runs
-  // after iOS finishes its own animation.
+  // Re-pin to the current anchor. Called only on focus and when the keyboard actually opens
+  // (via ChatShell → useVisualViewport) — never from raw scroll/resize noise. Defer a frame
+  // (and once more after ~150ms) so it runs after iOS finishes its own animation. In edit
+  // mode the keyboard-driven re-pins reuse the viewport hook's two-stage settle, re-running
+  // this against the edit anchor until the resize steadies — no extra timer of our own.
   const bumpIntoView = () => {
-    requestAnimationFrame(() => scrollThreadToEnd())
-    setTimeout(() => scrollThreadToEnd(), 150)
+    requestAnimationFrame(() => scrollToAnchor())
+    setTimeout(() => scrollToAnchor(), 150)
   }
 
   const [text, setText] = useState('')
@@ -185,10 +209,15 @@ export function ChatFlow<D>({
           // Hold back the frontier question while Ada "thinks" (never during an edit — the whole
           // conversation stays visible then).
           if (isFrontier && thinking && !editingId) return null
+          const editing = s.id === editingId
           return (
             <div key={s.id} className="contents">
               <AdaRow fullBleed={s.fullBleed}>{s.ask(d, api, isFrontier && !editingId)}</AdaRow>
-              {answered && s.echo?.(d) ? <MeRow onEdit={() => setEditingId(s.id)}>{s.echo(d)}</MeRow> : null}
+              {answered && s.echo?.(d) ? (
+                <MeRow ref={editing ? editRef : null} editing={editing} onEdit={() => setEditingId(s.id)}>
+                  {s.echo(d)}
+                </MeRow>
+              ) : null}
             </div>
           )
         })}
@@ -301,22 +330,30 @@ function AdaRow({ children, fullBleed }: { children: ReactNode; fullBleed?: bool
   )
 }
 
-function MeRow({ children, onEdit }: { children: ReactNode; onEdit?: () => void }) {
+function MeRow({ children, onEdit, editing, ref }: { children: ReactNode; onEdit?: () => void; editing?: boolean; ref?: Ref<HTMLDivElement> }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="flex justify-end">
+    <motion.div ref={ref} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="flex justify-end">
       <button
         type="button"
         onClick={onEdit}
         aria-label="Edit this answer"
         className="group flex max-w-[85%] items-center gap-[6px] text-left transition active:opacity-80"
       >
-        <span className="text-[#9fb0b2] transition group-hover:text-ada">
+        <span className={`transition ${editing ? 'text-ada' : 'text-[#9fb0b2] group-hover:text-ada'}`}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 20h9" />
             <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
           </svg>
         </span>
-        <span className="rounded-[18px] rounded-br-[6px] bg-ada px-4 py-[10px] text-[15px] font-medium leading-snug text-white">{children}</span>
+        {/* The ring/offset are box-shadow only — no layout shift, so the scroll target never
+            moves out from under itself when edit mode toggles. */}
+        <span
+          className={`rounded-[18px] rounded-br-[6px] bg-ada px-4 py-[10px] text-[15px] font-medium leading-snug text-white transition ${
+            editing ? 'ring-2 ring-ada/40 ring-offset-2 ring-offset-[#f4f6f7]' : ''
+          }`}
+        >
+          {children}
+        </span>
       </button>
     </motion.div>
   )
