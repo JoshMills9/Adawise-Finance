@@ -139,6 +139,7 @@ export function ViewportProbe() {
     ['--vv-top', vvTop],
     ['shell top', rect ? Math.round(rect.top) : '-'],
     ['shell height', rect ? Math.round(rect.height) : '-'],
+    ['shell bottom', rect ? Math.round(rect.bottom) : '-'],
     ['doc scrollH', document.scrollingElement?.scrollHeight ?? '-'],
     ['kb', kb],
     ['resizes', resizes.current],

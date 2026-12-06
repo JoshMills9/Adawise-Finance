@@ -1,6 +1,6 @@
 // Adawise bottom tabs (Home, Goals, Circles, Profile) and the Goals, Circles and Profile tab screens.
 import { ensure, type Resource } from '../lib/sync'
-import { useEffect, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ADA_DARK, Chip, DEMO_NAME, DEMO_WALLET, EmptyState, ToggleRow as _ToggleRow, card } from '../components/ada' // _ToggleRow: kept for hidden interest-free toggle
 import { ChevronRight, FlagIcon, HomeIcon, PlusIcon, ProfileIcon, SearchIcon, UsersIcon } from '../components/icons'
@@ -22,14 +22,33 @@ export const ADA_TABS: { to: string; label: string; icon: Icon }[] = [
 ]
 export const isAdaTab = (path: string) => ADA_TABS.some((t) => t.to === path)
 
-/** Space to leave under scrolling content so the tab bar doesn't cover it */
-export const TAB_BAR_SPACE = 'pb-[calc(clamp(60px,7dvh,64px)+max(8px,env(safe-area-inset-bottom))+24px)]'
+/** Space to leave under scrolling content so the tab bar doesn't cover it. Driven by
+ *  the bar's real measured height (`--ada-tab-h`, published by AdaTabBar) plus a 16px
+ *  gap, so it stays correct when the bar grows — e.g. the extra home-indicator
+ *  clearance it gains as an installed PWA. The fallback matches the base (non-standalone)
+ *  height for the first paint before measurement lands. */
+export const TAB_BAR_SPACE = 'pb-[calc(var(--ada-tab-h,84px)+16px)]'
 
 export function AdaTabBar({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const navRef = useRef<HTMLElement>(null)
+  // Publish the bar's *real* rendered height — which already includes its safe-area and
+  // the standalone home-indicator clearance — so TAB_BAR_SPACE can pad exactly enough to
+  // clear it, instead of a magic number that drifts out of sync with the CSS. useLayoutEffect
+  // writes it before paint; a ResizeObserver keeps it current across rotation / chrome changes.
+  useLayoutEffect(() => {
+    const el = navRef.current
+    if (!el) return
+    const write = () => document.documentElement.style.setProperty('--ada-tab-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    write()
+    const ro = new ResizeObserver(write)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
     <nav
+      ref={navRef}
       aria-label="Adawise"
       className={`ada-tab-nav ${inline ? 'shrink-0' : 'fixed inset-x-0 bottom-0'} z-20 rounded-t-[20px] bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.08)]`}
     >

@@ -50,10 +50,6 @@ export function useVisualViewport(ref: RefObject<HTMLElement | null>, onKeyboard
     // While an input holds focus, viewport resizes are keyboard-driven and ours to react
     // to; with nothing focused they're just browser-chrome jitter we leave alone.
     let focused = false
-    // After focus, iOS (esp. Chrome/CriOS) can report a stale, too-large height for
-    // a few hundred ms; while settling we accept only *decreases* so the real
-    // (keyboard-open) height wins. UA-free — harmless on every engine.
-    let settling = false
 
     const measure = () => {
       frame = 0
@@ -66,10 +62,10 @@ export function useVisualViewport(ref: RefObject<HTMLElement | null>, onKeyboard
       // pan (offsetTop changes while height doesn't).
       el.style.setProperty('--vv-top', `${top}px`)
 
-      // Swallow toolbar-collapse jitter while the keyboard is closed.
-      if (!open && !settling && lastHeight !== null && Math.abs(height - lastHeight) < TOOLBAR_NOISE) return
-      // During the post-focus settle, ignore a spurious larger height (keep smaller).
-      if (settling && lastHeight !== null && height > lastHeight) return
+      // Swallow toolbar-collapse jitter only when idle (keyboard closed, no input
+      // focused). While focused we always write the latest settled height — never a
+      // retained minimum — so the shell tracks the real keyboard-open viewport.
+      if (!open && !focused && lastHeight !== null && Math.abs(height - lastHeight) < TOOLBAR_NOISE) return
       if (height === lastHeight) return // no redundant style writes
 
       lastHeight = height
@@ -121,7 +117,6 @@ export function useVisualViewport(ref: RefObject<HTMLElement | null>, onKeyboard
     const settleTimers: number[] = []
     const onFocusIn = () => {
       focused = true
-      settling = true
       schedule()
       repin()
       const t1 = window.setTimeout(() => {
@@ -129,7 +124,6 @@ export function useVisualViewport(ref: RefObject<HTMLElement | null>, onKeyboard
         repin()
       }, 100)
       const t2 = window.setTimeout(() => {
-        settling = false
         schedule()
         repin()
       }, 300)
