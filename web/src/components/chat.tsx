@@ -114,21 +114,42 @@ export function ChatFlow<D>({
       t.scrollTo({ top: t.scrollHeight, behavior })
       return
     }
-    // Place the edited bubble in the upper third of the *visible* band (the thread's own
-    // client height already excludes the header and the docked composer, and the keyboard
-    // covers nothing above the composer) so the question above it fits and the composer below
-    // has room. getBoundingClientRect keeps this correct no matter the current scroll offset.
+    // The thread's client height already excludes the header and the docked composer, and
+    // getBoundingClientRect keeps this correct no matter the current scroll offset.
+    // Frame the edited answer *with Ada's question above it* (its previous sibling — the
+    // wrapper is `display: contents`): the question's top sits just under the header. If the
+    // pair is taller than the visible band, keep the answer itself fully on screen instead.
     const band = t.clientHeight
-    const delta = anchor.getBoundingClientRect().top - t.getBoundingClientRect().top
-    const top = Math.max(0, t.scrollTop + delta - band / 3)
+    const gap = 16
+    const tTop = t.getBoundingClientRect().top
+    const question = anchor.previousElementSibling as HTMLElement | null
+    const qTop = (question ?? anchor).getBoundingClientRect().top - tTop
+    const aBottom = anchor.getBoundingClientRect().bottom - tTop
+    let delta = qTop - gap
+    if (aBottom - delta > band - gap) delta = aBottom - (band - gap)
+    const top = Math.min(t.scrollHeight - band, Math.max(0, t.scrollTop + delta))
     t.scrollTo({ top, behavior })
   }
   // Keep the anchor in view as the conversation grows, or as an edit opens/closes. On the
   // forward flow this runs synchronously (scroll to the new bottom, exactly as before); when
-  // an edit engages we wait a frame so the edited bubble has laid out before we position it.
+  // an edit engages we wait for the edited bubble (and the swapped dock) to lay out first.
   useLayoutEffect(() => {
-    if (editingId) requestAnimationFrame(() => scrollToAnchor())
-    else scrollToAnchor()
+    if (!editingId) {
+      scrollToAnchor()
+      return
+    }
+    // Edit mode: the dock swaps to the edited step's controls, which can change its height
+    // (and so the thread's). Frame the answer next frame, then once more after the dock's
+    // fade settles, and move focus to the answer so it's clearly the one being changed.
+    const raf = requestAnimationFrame(() => {
+      scrollToAnchor()
+      editRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    })
+    const settle = setTimeout(() => scrollToAnchor(), 260)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(settle)
+    }
   }, [frontierId, thinking, editingId])
 
   // Re-pin to the current anchor. Called only on focus and when the keyboard actually opens
@@ -291,8 +312,15 @@ export function ChatShell({
           rather than the document, absorbs the overflow; the footer is a sibling below. */}
       <div
         ref={threadRef}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
-        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-cover bg-center bg-no-repeat"
+        /* The patterned wallpaper sits on the scroll container itself (default
+           background-attachment), so it stays put while messages scroll over it. A flat
+           tint is layered on top of it as an overlay so the pattern recedes behind the
+           bubbles — raise/lower the alpha to make it fainter/stronger. */
+        style={{
+          WebkitOverflowScrolling: 'touch',
+          backgroundImage: "linear-gradient(rgba(244, 246, 247, 0.7), rgba(244, 246, 247, 0.7)), url('/illustrations/chat-bg.jpg')",
+        }}
       >
         <div className="mx-auto flex min-h-full max-w-[560px] flex-col">{children}</div>
       </div>

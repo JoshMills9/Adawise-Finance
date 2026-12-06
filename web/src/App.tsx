@@ -109,8 +109,8 @@ export function App() {
       </AnimatePresence>
       {import.meta.env.DEV && <DevIndicator />}
       {/* Temporary iOS viewport diagnostics — remove once chat-shell keyboard
-          behaviour is confirmed. BuildStamp's overlay shows only in dev or with
-          ?build=1 (always exposes the stamp via console/window/meta); ViewportProbe
+          behaviour is confirmed. BuildStamp renders nothing (exposes the
+          stamp via console/window/meta only); ViewportProbe
           is inert unless the URL carries ?vvdebug=1. */}
       <BuildStamp />
       <ViewportProbe />
