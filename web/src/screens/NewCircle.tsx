@@ -144,8 +144,8 @@ export function NewCircle() {
   const discardSheet = (
     <DiscardSheet
       open={confirmExit}
-      title="Discard this circle?"
-      text="You haven't finished setting it up. Your details won't be saved."
+      title="Leave circle setup?"
+      text="Your circle hasn't been saved yet. If you leave, you'll lose the details you've entered."
       onKeep={() => setConfirmExit(false)}
       onDiscard={exit}
     />

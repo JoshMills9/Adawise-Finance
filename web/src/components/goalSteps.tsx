@@ -80,13 +80,6 @@ export const SUGGESTIONS = [
 
 export const TYPES: { id: GoalType; icon: Icon; title: string; desc: string; rule: string }[] = [
   {
-    id: 'flexible',
-    icon: DropletIcon,
-    title: 'Flexible',
-    desc: 'Save at your own pace without locking your money away.',
-    rule: 'Withdraw anytime',
-  },
-  {
     id: 'goal-locked',
     icon: LockIcon,
     title: 'Goal-locked',
@@ -99,6 +92,13 @@ export const TYPES: { id: GoalType; icon: Icon; title: string; desc: string; rul
     title: 'Time-locked',
     desc: 'Lock your savings for a set period. Keep adding money any time.',
     rule: 'Unlocks when the period ends',
+  },
+  {
+    id: 'flexible',
+    icon: DropletIcon,
+    title: 'Flexible',
+    desc: 'Save at your own pace without locking your money away.',
+    rule: 'Withdraw anytime',
   },
 ]
 
@@ -154,7 +154,7 @@ export function StepType({
 }) {
   return (
     <>
-      <StepTitle title="How do you want to save?" subtitle="Choose how strict your goal should be. You can't change this later." />
+      <StepTitle title="Choose your savings style" subtitle="Choose how strict your goal should be. You can't change this later." />
       <div className="mt-5 flex flex-col gap-3">
         {TYPES.map((t) => (
           <Option

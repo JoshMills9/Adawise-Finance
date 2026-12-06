@@ -74,9 +74,16 @@ export function NameReplies({ api }: { api: ChatApi<Draft> }) {
   return (
     <Replies>
       {SUGGESTIONS.slice(0, 3).map((s) => (
-        <Reply key={s.name} onClick={() => api.commit({ name: s.name, icon: s.icon })}>
+        <Reply key={s.name} onClick={() => api.commit({ name: s.name, icon: s.icon })} ariaLabel={s.name === 'School fees' ? 'School fees' : undefined} className="max-[430px]:px-3">
           <Glyph name={s.icon} size={16} className="mr-1 inline-block align-[-2px]" />
-          {s.name}
+          {s.name === 'School fees' ? (
+            <>
+              <span className="max-[380px]:hidden">School fees</span>
+              <span className="hidden max-[380px]:inline">Sch. fees</span>
+            </>
+          ) : (
+            s.name
+          )}
         </Reply>
       ))}
     </Replies>
@@ -109,7 +116,7 @@ export function TypeReplies({ api }: { api: ChatApi<Draft> }) {
       >
         {api.d.type ? GOAL_TYPE_LABEL[api.d.type] : 'Choose a savings type'}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} label="How do you want to save?" title="How do you want to save?">
+      <Modal open={open} onClose={() => setOpen(false)} label="Choose your savings style" title="Choose your savings style">
         <div className="flex flex-col gap-3">
           {TYPES.map((t) => (
             <Option
@@ -350,10 +357,10 @@ export function buildGoalChat({ onPay, skipName, userName }: { onPay: () => void
       ask: () => <Say>Lock your savings for how long?</Say>,
       echo: (d) => `Lock it for ${d.months} months`,
       replies: (api) => (
-        <Replies>
+        <Replies center>
           {LOCK_PERIODS.map((m) => (
-            <Reply key={m} selected={api.d.months === m} onClick={() => api.commit({ months: m })}>
-              {m} months
+            <Reply key={m} ariaLabel={`${m} months`} selected={api.d.months === m} onClick={() => api.commit({ months: m })}>
+              {m} mo
             </Reply>
           ))}
         </Replies>
@@ -366,10 +373,10 @@ export function buildGoalChat({ onPay, skipName, userName }: { onPay: () => void
       ask: () => <Say>When do you want to reach it?</Say>,
       echo: (d) => `I want to reach it in ${d.months} months`,
       replies: (api) => (
-        <Replies>
+        <Replies center>
           {LOCK_PERIODS.map((m) => (
-            <Reply key={m} selected={api.d.months === m} onClick={() => api.commit({ months: m })}>
-              {m} months
+            <Reply key={m} ariaLabel={`${m} months`} selected={api.d.months === m} onClick={() => api.commit({ months: m })}>
+              {m} mo
             </Reply>
           ))}
         </Replies>
@@ -410,6 +417,7 @@ export function buildGoalChat({ onPay, skipName, userName }: { onPay: () => void
     },
     {
       id: 'review',
+      fullBleed: true,
       ask: (d) => (
         <div className="flex flex-col gap-2">
           <Say>Here's your goal. Make your first deposit to start it.</Say>

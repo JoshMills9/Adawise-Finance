@@ -5,7 +5,7 @@ import { ChevronRight, LifebuoyIcon, MailIcon, WhatsAppIcon } from '../component
 import { useThemeColor } from '../lib/useThemeColor'
 
 // TODO: replace with the real Adawise support details.
-const SUPPORT_EMAIL = 'support@adawise.com'
+const SUPPORT_EMAIL = 'support@theadawiseapp.com'
 const SUPPORT_WHATSAPP = '+233200000000' // international format, no spaces
 const SUPPORT_SUBJECT = 'Adawise support request'
 

@@ -5,7 +5,7 @@ import { PartnerGuideLink, PartnerGuideSheet } from '../components/partnerGuide'
 import { RelationshipPicker } from '../components/editInvite'
 import { AnimatePresence, motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
-import { ClockIcon, DropletIcon, LockIcon } from '../components/icons'
+import { TYPES } from '../components/goalSteps'
 import { GOAL_TYPE_LABEL, MAX_PARTNERS, SHOW_EMERGENCY, ghs, type Relationship, type Frequency, type Goal, type GoalType } from '../lib/demoData'
 import { EMERGENCY, sliceTradeOff, usePocket, useSliceChoices } from '../lib/emergency'
 import { PocketCapPicker } from '../components/pocket'
@@ -34,7 +34,6 @@ import {
   SuccessRow,
   ToggleRow,
   goBack,
-  type Icon,
 } from '../components/ada'
 import { FREQUENCIES, addMonths, amountOf, cleanAmount, contribution, firstName, initials, iso, localPhone, longDate, toE164, todayIso } from '../lib/format'
 
@@ -68,30 +67,6 @@ const SUGGESTIONS = [
   { icon: 'school', name: 'School fees' },
   { icon: 'business', name: 'Business' },
   { icon: 'travel', name: 'Travel' },
-]
-
-const TYPES: { id: GoalType; icon: Icon; title: string; desc: string; rule: string }[] = [
-  {
-    id: 'flexible',
-    icon: DropletIcon,
-    title: 'Flexible',
-    desc: 'Save at your own pace without locking your money away.',
-    rule: 'Withdraw anytime',
-  },
-  {
-    id: 'goal-locked',
-    icon: LockIcon,
-    title: 'Goal-locked',
-    desc: 'Stay committed. Your money stays locked until you hit your target.',
-    rule: 'Unlocks when you reach your target',
-  },
-  {
-    id: 'time-locked',
-    icon: ClockIcon,
-    title: 'Time-locked',
-    desc: 'Lock your savings for a set period. Keep adding money any time.',
-    rule: 'Unlocks when the period ends',
-  },
 ]
 
 /* ---------- screen ---------- */
@@ -210,8 +185,8 @@ export function NewGoal() {
   const discardSheet = (
     <DiscardSheet
       open={confirmExit}
-      title="Discard this goal?"
-      text="You haven't finished setting it up. Your details won't be saved."
+      title="Leave goal setup?"
+      text="Your goal hasn't been saved yet. If you leave, you'll lose the details you've entered."
       onKeep={() => setConfirmExit(false)}
       onDiscard={exit}
     />
@@ -340,7 +315,7 @@ function StepGoal({ d, set }: { d: Draft; set: (p: Partial<Draft>) => void }) {
 function StepType({ d, set, target }: { d: Draft; set: (p: Partial<Draft>) => void; target: number }) {
   return (
     <>
-      <StepTitle title="How do you want to save?" subtitle="Choose how strict your goal should be. You can't change this later." />
+      <StepTitle title="Choose your savings style" subtitle="Choose how strict your goal should be. You can't change this later." />
       <div className="mt-5 flex flex-col gap-3">
         {TYPES.map((t) => (
           <Option

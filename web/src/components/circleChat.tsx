@@ -191,10 +191,10 @@ export function buildCircleChat({ onPay, userName }: { onPay: () => void; userNa
       ask: () => <Say>When should the circle reach it?</Say>,
       echo: (d) => `We want to reach it in ${d.months} months`,
       replies: (api) => (
-        <Replies>
+        <Replies center>
           {PERIODS.map((m) => (
-            <Reply key={m} selected={api.d.months === m} onClick={() => api.commit({ months: m })}>
-              {m} months
+            <Reply key={m} ariaLabel={`${m} months`} selected={api.d.months === m} onClick={() => api.commit({ months: m })}>
+              {m} mo
             </Reply>
           ))}
         </Replies>
@@ -253,6 +253,7 @@ export function buildCircleChat({ onPay, userName }: { onPay: () => void; userNa
     },
     {
       id: 'review',
+      fullBleed: true,
       ask: (d) => (
         <div className="flex flex-col gap-2">
           <Say>Here's your circle. Make your first saving to start it.</Say>

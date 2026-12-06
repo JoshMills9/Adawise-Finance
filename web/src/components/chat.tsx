@@ -39,6 +39,9 @@ export type ChatStep<D> = {
   inputMode?: 'text' | 'decimal'
   /** Hide the text input for this step (pick-only). */
   hideInput?: boolean
+  /** Render Ada's message full-width with no avatar — for wide summary cards that the
+   *  avatar would otherwise squeeze. Only the step that opts in loses its avatar. */
+  fullBleed?: boolean
 }
 
 export function ChatFlow<D>({
@@ -184,7 +187,7 @@ export function ChatFlow<D>({
           if (isFrontier && thinking && !editingId) return null
           return (
             <div key={s.id} className="contents">
-              <AdaRow>{s.ask(d, api, isFrontier && !editingId)}</AdaRow>
+              <AdaRow fullBleed={s.fullBleed}>{s.ask(d, api, isFrontier && !editingId)}</AdaRow>
               {answered && s.echo?.(d) ? <MeRow onEdit={() => setEditingId(s.id)}>{s.echo(d)}</MeRow> : null}
             </div>
           )
@@ -289,11 +292,11 @@ function AdaMark() {
   )
 }
 
-function AdaRow({ children }: { children: ReactNode }) {
+function AdaRow({ children, fullBleed }: { children: ReactNode; fullBleed?: boolean }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="flex items-end gap-2">
-      <AdaMark />
-      <div className="min-w-0 max-w-[85%]">{children}</div>
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className={fullBleed ? 'flex' : 'flex items-end gap-2'}>
+      {!fullBleed && <AdaMark />}
+      <div className={fullBleed ? 'min-w-0 w-full' : 'min-w-0 max-w-[85%]'}>{children}</div>
     </motion.div>
   )
 }
@@ -348,18 +351,19 @@ export function Said({ children }: { children: ReactNode }) {
 /* ---------- quick replies ---------- */
 
 /** Quick replies sit just above the input and wrap onto as many rows as needed. */
-export function Replies({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2">{children}</div>
+export function Replies({ children, center }: { children: ReactNode; center?: boolean }) {
+  return <div className={`flex flex-wrap items-center gap-2 ${center ? 'justify-center' : ''}`}>{children}</div>
 }
 
-export function Reply({ onClick, selected, children }: { onClick: () => void; selected?: boolean; children: ReactNode }) {
+export function Reply({ onClick, selected, children, ariaLabel, className }: { onClick: () => void; selected?: boolean; children: ReactNode; ariaLabel?: string; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-label={ariaLabel}
       className={`inline-flex h-[42px] items-center gap-1 rounded-full border px-[18px] text-[14.5px] font-semibold leading-none transition active:scale-[0.97] ${
         selected ? 'border-ada bg-ada text-white' : 'border-[#cfe2de] bg-white text-ada-dark active:bg-ada-soft'
-      }`}
+      } ${className ?? ''}`}
     >
       {children}
     </button>
@@ -487,7 +491,7 @@ export function DiscardSheet({
       <div className="mt-5 flex flex-col gap-2">
         <PrimaryButton onClick={onKeep}>Keep going</PrimaryButton>
         <button type="button" onClick={onDiscard} className="h-[50px] w-full rounded-full text-[15px] font-semibold text-[#d03b3b] active:bg-[#fdeaea]">
-          Discard
+          Leave
         </button>
       </div>
     </Sheet>

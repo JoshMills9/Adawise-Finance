@@ -204,9 +204,9 @@ export function GoalsTab() {
         onChange={setFilter}
         options={[
           { id: 'all', label: `All (${count('all')})` },
-          { id: 'flexible', label: `${GOAL_TYPE_LABEL.flexible} (${count('flexible')})` },
           { id: 'goal-locked', label: `${GOAL_TYPE_LABEL['goal-locked']} (${count('goal-locked')})` },
           { id: 'time-locked', label: `${GOAL_TYPE_LABEL['time-locked']} (${count('time-locked')})` },
+          { id: 'flexible', label: `${GOAL_TYPE_LABEL.flexible} (${count('flexible')})` },
         ]}
       />
       <div className="flex flex-col gap-3 px-4">
