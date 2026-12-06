@@ -19,6 +19,26 @@ function gitSha() {
   }
 }
 
+// Resolved once per build so the baked-in constants and the injected <meta> agree.
+const BUILD_SHA = gitSha()
+const BUILD_TIME = new Date().toISOString()
+
+// Inject <meta name="build" content="<sha> <time>"> so the running build is
+// readable from View Source without a console — the on-screen stamp is gated off
+// in normal production loads.
+const buildMetaPlugin = {
+  name: 'adawise-build-meta',
+  transformIndexHtml() {
+    return [
+      {
+        tag: 'meta',
+        attrs: { name: 'build', content: `${BUILD_SHA} ${BUILD_TIME}` },
+        injectTo: 'head' as const,
+      },
+    ]
+  },
+}
+
 export default defineConfig(({ mode }) => {
   // API_PROXY_TARGET has no VITE_ prefix so it is never bundled into the client.
   const env = loadEnv(mode, '.', '')
@@ -32,10 +52,11 @@ export default defineConfig(({ mode }) => {
     server: { proxy },
     preview: { proxy },
     define: {
-      __BUILD_SHA__: JSON.stringify(gitSha()),
-      __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+      __BUILD_SHA__: JSON.stringify(BUILD_SHA),
+      __BUILD_TIME__: JSON.stringify(BUILD_TIME),
     },
     plugins: [
+      buildMetaPlugin,
       react(),
       tailwindcss(),
       VitePWA({

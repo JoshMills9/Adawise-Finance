@@ -1,18 +1,37 @@
 // Temporary iOS viewport diagnostics — REMOVE once the chat-shell keyboard
 // behaviour is confirmed across Safari / Chrome / Brave on iOS.
 //
-//  • <BuildStamp>     always rendered, tiny: proves which shell (git SHA + build
-//                     time) a given browser is actually serving, so a stale
-//                     service-worker cache can be ruled out before touching layout.
+//  • <BuildStamp>     proves which shell (git SHA + build time) a browser is
+//                     actually serving, so a stale service-worker cache can be
+//                     ruled out. The visible overlay renders only in dev or with
+//                     `?build=1`; in a normal production load it renders nothing
+//                     but still exposes the stamp via console.info, window.__BUILD__
+//                     and the <meta name="build"> tag so it stays retrievable on a
+//                     real device.
 //  • <ViewportProbe>  inert dead code unless the URL carries `?vvdebug=1`; when
 //                     enabled it overlays live visualViewport numbers to screenshot.
 import { useEffect, useRef, useState } from 'react'
 
 const BUILD = `${__BUILD_SHA__} · ${new Date(__BUILD_TIME__).toLocaleString()}`
 
-/** Tiny, non-interactive build stamp. Visible in every build so each iOS browser
- *  can be screenshotted and compared — the shortest path to spotting a stale PWA. */
+// Visible only in dev or when the URL opts in with `?build=1` — otherwise the
+// overlap-with-Continue tap hazard in production is avoided. The diagnostic itself
+// (console/window/meta) stays on in every build; this gate is purely cosmetic.
+const SHOW_STAMP =
+  import.meta.env.DEV ||
+  (typeof location !== 'undefined' && new URLSearchParams(location.search).get('build') === '1')
+
+/** Build stamp. Always exposes the SHA + time non-visually (console.info,
+ *  window.__BUILD__) on mount so it's retrievable on a real device; renders the
+ *  tiny on-screen overlay only when SHOW_STAMP is set. */
 export function BuildStamp() {
+  useEffect(() => {
+    console.info('[build]', __BUILD_SHA__, __BUILD_TIME__)
+    window.__BUILD__ = { sha: __BUILD_SHA__, time: __BUILD_TIME__ }
+  }, [])
+
+  if (!SHOW_STAMP) return null
+
   return (
     <div
       style={{
