@@ -3,54 +3,23 @@
 //
 //  • <BuildStamp>     proves which shell (git SHA + build time) a browser is
 //                     actually serving, so a stale service-worker cache can be
-//                     ruled out. The visible overlay renders only in dev or with
-//                     `?build=1`; in a normal production load it renders nothing
-//                     but still exposes the stamp via console.info, window.__BUILD__
-//                     and the <meta name="build"> tag so it stays retrievable on a
-//                     real device.
+//                     ruled out. Renders nothing; exposes the stamp via
+//                     console.info, window.__BUILD__ and the <meta name="build">
+//                     tag so it stays retrievable on a real device.
 //  • <ViewportProbe>  inert dead code unless the URL carries `?vvdebug=1`; when
 //                     enabled it overlays live visualViewport numbers to screenshot.
 import { useEffect, useRef, useState } from 'react'
 
 const BUILD = `${__BUILD_SHA__} · ${new Date(__BUILD_TIME__).toLocaleString()}`
 
-// Visible only in dev or when the URL opts in with `?build=1` — otherwise the
-// overlap-with-Continue tap hazard in production is avoided. The diagnostic itself
-// (console/window/meta) stays on in every build; this gate is purely cosmetic.
-const SHOW_STAMP =
-  import.meta.env.DEV ||
-  (typeof location !== 'undefined' && new URLSearchParams(location.search).get('build') === '1')
-
-/** Build stamp. Always exposes the SHA + time non-visually (console.info,
- *  window.__BUILD__) on mount so it's retrievable on a real device; renders the
- *  tiny on-screen overlay only when SHOW_STAMP is set. */
+/** Build stamp. Exposes the SHA + time non-visually only (console.info,
+ *  window.__BUILD__, and the <meta name="build"> tag) — nothing renders on screen. */
 export function BuildStamp() {
   useEffect(() => {
     console.info('[build]', __BUILD_SHA__, __BUILD_TIME__)
     window.__BUILD__ = { sha: __BUILD_SHA__, time: __BUILD_TIME__ }
   }, [])
-
-  if (!SHOW_STAMP) return null
-
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        left: 'calc(env(safe-area-inset-left) + 4px)',
-        bottom: 'calc(env(safe-area-inset-bottom) + 2px)',
-        zIndex: 2147483647,
-        font: '9px/1.2 monospace',
-        color: '#fff',
-        background: 'rgba(0,0,0,0.35)',
-        padding: '1px 4px',
-        borderRadius: 3,
-        pointerEvents: 'none',
-        opacity: 0.6,
-      }}
-    >
-      {BUILD}
-    </div>
-  )
+  return null
 }
 
 /** Which iOS browser chrome we're inside. All are WebKit; this is for the overlay

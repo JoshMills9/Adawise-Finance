@@ -5,7 +5,6 @@ import { useState } from 'react'
 import {
   AdaCard,
   AmountReplySheet,
-  Modal,
   PeopleSheet,
   Reply,
   Replies,
@@ -102,39 +101,46 @@ export function TargetReplies({ api }: { api: ChatApi<Draft> }) {
   )
 }
 
-/** Goal type (how strict the lock is) picked from a pop-up modal. */
-export function TypeReplies({ api }: { api: ChatApi<Draft> }) {
-  const [open, setOpen] = useState(true)
+/** Goal type (how strict the lock is), asked as an ordinary Ada bubble whose option cards are
+ *  tappable right in the thread. Once answered the cards stay, with the choice highlighted. */
+export function TypeAsk({ api, active }: { api: ChatApi<Draft>; active: boolean }) {
+  const target = amountOf(api.d.target)
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`mx-auto block h-[48px] w-full max-w-[340px] rounded-full border-2 px-6 text-[15px] font-semibold transition active:scale-[0.98] ${
-          api.d.type ? 'border-ada bg-ada text-white' : 'border-ada bg-white text-ada active:bg-ada-soft'
-        }`}
-      >
-        {api.d.type ? GOAL_TYPE_LABEL[api.d.type] : 'Choose a savings type'}
-      </button>
-      <Modal open={open} onClose={() => setOpen(false)} label="Choose your savings style" title="Choose your savings style">
-        <div className="flex flex-col gap-3">
-          {TYPES.map((t) => (
-            <Option
-              key={t.id}
-              selected={api.d.type === t.id}
-              onClick={() => {
-                setOpen(false)
-                api.commit({ type: t.id })
-              }}
-              icon={t.icon}
-              title={t.title}
-              desc={t.desc}
-              meta={t.id === 'goal-locked' && amountOf(api.d.target) > 0 ? `Unlocks at ${ghs(amountOf(api.d.target), 0)}` : t.rule}
-            />
-          ))}
-        </div>
-      </Modal>
-    </>
+    <div className="rounded-[18px] rounded-bl-[6px] bg-white p-3 text-[15px] leading-snug text-ink shadow-[0_2px_10px_rgba(0,0,0,0.05)]">
+      <p className="px-1 pb-3 pt-[2px]">How strict should this goal be? You can't change this later.</p>
+      <div className="flex flex-col gap-2">
+        {TYPES.map((t) => (
+          <Option
+            key={t.id}
+            selected={api.d.type === t.id}
+            compact
+            disabled={!active && api.d.type !== t.id}
+            onClick={() => {
+              if (active) api.commit({ type: t.id })
+            }}
+            icon={t.icon}
+            title={t.title}
+            desc={t.desc}
+            meta={t.id === 'goal-locked' && target > 0 ? `Unlocks at ${ghs(target, 0)}` : t.rule}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Dock replies for the type step. The cards in the bubble do the picking, so this is empty on
+ *  the way forward; when the user taps their past answer to change it, quick chips appear here. */
+export function TypeReplies({ api }: { api: ChatApi<Draft> }) {
+  if (!api.d.type) return null
+  return (
+    <Replies center>
+      {TYPES.map((t) => (
+        <Reply key={t.id} selected={api.d.type === t.id} onClick={() => api.commit({ type: t.id })}>
+          {GOAL_TYPE_LABEL[t.id]}
+        </Reply>
+      ))}
+    </Replies>
   )
 }
 
@@ -346,7 +352,7 @@ export function buildGoalChat({ onPay, skipName, userName }: { onPay: () => void
     },
     {
       id: 'type',
-      ask: () => <Say>How strict should this goal be? You can't change this later.</Say>,
+      ask: (_d, api, active) => <TypeAsk api={api} active={active} />,
       echo: (d) => `I'll use a ${GOAL_TYPE_LABEL[d.type!].toLowerCase()} goal`,
       replies: (api) => <TypeReplies api={api} />,
       hideInput: true,

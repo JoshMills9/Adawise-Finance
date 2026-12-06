@@ -271,6 +271,7 @@ export function Option({
   desc,
   meta,
   disabled,
+  compact,
 }: {
   selected: boolean
   onClick: () => void
@@ -279,18 +280,20 @@ export function Option({
   desc: string
   meta?: string
   disabled?: boolean
+  /** Tighter padding and a smaller icon, for options shown inside a chat bubble. */
+  compact?: boolean
 }) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex w-full items-start gap-3 rounded-[16px] border-2 p-4 text-left transition disabled:opacity-50 ${
+      className={`flex w-full items-start rounded-[16px] border-2 text-left ${compact ? 'gap-[10px] p-[10px]' : 'gap-3 p-4'} transition disabled:opacity-50 ${
         selected ? 'border-ada bg-ada-soft/60' : 'border-transparent bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]'
       }`}
     >
-      <span className={`grid size-[42px] shrink-0 place-items-center rounded-[12px] ${selected ? 'bg-ada text-white' : 'bg-ada-soft text-ada'}`}>
-        <I size={22} />
+      <span className={`grid shrink-0 place-items-center ${compact ? 'size-[30px] rounded-[9px]' : 'size-[42px] rounded-[12px]'} ${selected ? 'bg-ada text-white' : 'bg-ada-soft text-ada'}`}>
+        <I size={compact ? 16 : 22} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-bold text-ada-dark">{title}</span>
