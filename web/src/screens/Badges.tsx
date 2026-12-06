@@ -1,8 +1,9 @@
 // WiseBadges: the visible side of Adawise's incentives.
 // Saver badges = 3/6/9/12-month milestones (fixed deposit + interest paid upfront).
 // Partner badges = taking part as an accountability partner (partner incentives).
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { refresh } from '../lib/sync'
 import { ADA_DARK, DetailHeader, HeartIcon, Progress, Sheet, card, goBack } from '../components/ada'
 import { BadgeIcon, ChevronRight, LifebuoyIcon, LockIcon, UsersIcon, VaultIcon } from '../components/icons'
 import { CheckCircle } from '../components/goalIcons'
@@ -33,6 +34,13 @@ export function Badges() {
   const badges = useBadges()
   const goals = useGoals()
   const [open, setOpen] = useState<Badge | null>(null)
+
+  // GET /badges/ every time the screen opens (maxAge 0), never only when empty. Cached badges keep
+  // rendering while it's in flight, and a failed refresh stays silent — like the Adawise tabs' ensure().
+  // refresh() shares one in-flight request per resource, so this can't clobber an event-driven refetch.
+  useEffect(() => {
+    void refresh('badges', {}, { maxAge: 0 }).catch(() => undefined)
+  }, [])
 
   const saver = badges.filter((b) => b.group === 'saver')
   const partner = badges.filter((b) => b.group === 'partner')
