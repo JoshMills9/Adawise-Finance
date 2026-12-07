@@ -26,7 +26,7 @@ import {
 } from '../components/ada'
 import { ChatFlow, DiscardSheet } from '../components/chat'
 import { buildCircleChat, type CircleDraft } from '../components/circleChat'
-import { MAX_CIRCLE_MEMBERS, ghs, type Circle } from '../lib/demoData'
+import { MAX_CIRCLE_INVITES, MIN_CIRCLE_INVITES, ghs, type Circle } from '../lib/demoData'
 import { FREQUENCIES, addMonths, amountOf, cleanAmount, contribution, firstName, initials, localPhone, longDate, perLabel, toE164 } from '../lib/format'
 import { useContacts } from '../lib/goalStore'
 import { contributeToCircle, createCircle } from '../lib/adawise'
@@ -68,7 +68,7 @@ export function NewCircle() {
   const deposit = amountOf(d.deposit)
   const perPeriod = useMemo(() => contribution(target, d.months, d.frequency), [target, d.months, d.frequency])
   // A first saving is required: at least something, and no more than the target
-  const valid = [d.name.trim().length >= 2, target >= 10, d.members.length >= 1, deposit > 0 && deposit <= target][step]
+  const valid = [d.name.trim().length >= 2, target >= 10, d.members.length >= MIN_CIRCLE_INVITES, deposit > 0 && deposit <= target][step]
 
   const go = (to: number) => {
     setDir(to > step ? 1 : -1)
@@ -83,7 +83,7 @@ export function NewCircle() {
 
   const contacts = useContacts()
   const isMember = (phone: string) => d.members.some((m) => toE164(m.phone) === toE164(phone))
-  const membersFull = d.members.length >= MAX_CIRCLE_MEMBERS - 1
+  const membersFull = d.members.length >= MAX_CIRCLE_INVITES
   const [editingMember, setEditingMember] = useState<{ name: string; phone: string } | null>(null)
   // Set once the circle exists on the server, so a retried first saving doesn't create it twice
   const saved = useRef<Circle | null>(null)
@@ -245,10 +245,10 @@ export function NewCircle() {
 
             {step === 2 && (
               <>
-                <StepTitle title="Invite members" subtitle={`Add the people you'll save with. Up to ${MAX_CIRCLE_MEMBERS - 1} people besides you.`} />
+                <StepTitle title="Invite members" subtitle={`Add the people you'll save with: ${MIN_CIRCLE_INVITES} or ${MAX_CIRCLE_INVITES} people besides you.`} />
                 <div className="mt-6 flex items-center justify-between">
                   <p className="text-[14px] font-semibold text-ada-dark">{contacts.length ? 'Your contacts' : 'Add a member'}</p>
-                  <span className="rounded-full bg-[#e6ebec] px-2 py-[2px] text-[12px] font-semibold text-muted">{d.members.length} invited</span>
+                  <span className="rounded-full bg-[#e6ebec] px-2 py-[2px] text-[12px] font-semibold text-muted">{d.members.length} of {MAX_CIRCLE_INVITES}</span>
                 </div>
                 {contacts.length > 0 && (
                   <div className={`${card} mt-2 divide-y divide-[#eef0f1] overflow-hidden`}>
@@ -390,7 +390,13 @@ export function NewCircle() {
             else setPaying(true)
           }}
         >
-          {step === STEPS.length - 1 ? (deposit > 0 ? `Create circle & pay ${ghs(deposit)}` : 'Add a first saving') : 'Continue'}
+          {step === STEPS.length - 1
+            ? deposit > 0
+              ? `Create circle & pay ${ghs(deposit)}`
+              : 'Add a first saving'
+            : step === 2 && d.members.length < MIN_CIRCLE_INVITES
+              ? `Add ${MIN_CIRCLE_INVITES - d.members.length} more`
+              : 'Continue'}
         </PrimaryButton>
       </div>
 

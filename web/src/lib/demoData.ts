@@ -103,7 +103,12 @@ export type Circle = {
   myWithdraw?: { allowed: boolean; reason: string }
 }
 
-export const MAX_CIRCLE_MEMBERS = 10
+/** People you can invite when creating a circle (not counting you) */
+export const MIN_CIRCLE_INVITES = 2
+export const MAX_CIRCLE_INVITES = 3
+
+/** Most people a circle can hold, you included; pending invites take a spot, declined ones free it */
+export const MAX_CIRCLE_MEMBERS = 1 + MAX_CIRCLE_INVITES
 
 /** Successful Save Me rescues allowed per calendar year (the API reports the live figure) */
 export const SAVE_ME = { allowed: 3 }
