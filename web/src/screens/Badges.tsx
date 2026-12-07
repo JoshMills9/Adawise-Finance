@@ -134,7 +134,7 @@ function BadgeGroup({ title, intro, badges, cols, onOpen }: { title: string; int
   )
 }
 
-/** Earned: navy medal. Locked: grey medal with a teal progress ring and a small lock. Milestones show their month number. */
+/** Earned: navy medal. Locked: grey medal with a navy progress ring and a small lock. Milestones show their month number. */
 function Medal({ badge: b, size }: { badge: Badge; size: number }) {
   const inner = b.label ? (
     <span className="flex flex-col items-center leading-none">
@@ -167,7 +167,7 @@ function Medal({ badge: b, size }: { badge: Badge; size: number }) {
       <svg width={size} height={size} className="absolute inset-0 -rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} stroke="#dfe4e8" strokeWidth={stroke} fill="none" />
         {pctOf(b) > 0 && (
-          <circle cx={size / 2} cy={size / 2} r={r} stroke="#14b39f" strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pctOf(b) / 100)} />
+          <circle cx={size / 2} cy={size / 2} r={r} stroke="#00547b" strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pctOf(b) / 100)} />
         )}
       </svg>
       {inner}

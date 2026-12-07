@@ -661,9 +661,9 @@ function Success({ goal, deposit, onDone }: { goal: Goal; deposit: number; onDon
           initial={{ scale: 0.4, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', stiffness: 260, damping: 16 }}
-          className="grid size-[96px] place-items-center rounded-full bg-ada shadow-[0_0_0_12px_rgba(20,179,159,0.18)]"
+          className="grid size-[96px] place-items-center rounded-full bg-yellow shadow-[0_0_0_12px_rgba(255,203,5,0.2)]"
         >
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#00547b" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
             <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.25, duration: 0.4 }} />
           </svg>
         </motion.span>
@@ -683,7 +683,7 @@ function Success({ goal, deposit, onDone }: { goal: Goal; deposit: number; onDon
       </div>
 
       <div className="pwa-pb px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
-        <PrimaryButton onClick={onDone}>Go to my goal</PrimaryButton>
+        <PrimaryButton onDark onClick={onDone}>Go to my goal</PrimaryButton>
       </div>
     </div>
   )
