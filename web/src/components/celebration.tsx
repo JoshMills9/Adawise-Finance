@@ -3,7 +3,7 @@ import { useMemo, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { CheckMark, TrophyIcon } from './goalIcons'
 
-const COLORS = ['#14b39f', '#f5b83d', '#ffffff', '#7fdccf', '#f28f6b']
+const COLORS = ['#ffcb05', '#00547b', '#ffffff', '#ffe27a', '#4f9cc4']
 
 /** A short burst of confetti that falls from the top of its (relatively positioned) parent, once */
 function Confetti({ count = 26 }: { count?: number }) {
@@ -79,13 +79,13 @@ export function Celebration({
           className="relative grid size-[72px] place-items-center rounded-full bg-gradient-to-br from-[#ffd877] via-[#f5b83d] to-[#d98e12] text-[#5a3a00] shadow-[0_6px_18px_rgba(245,184,61,0.4),inset_0_2px_0_rgba(255,255,255,0.45)]"
         >
           <TrophyIcon size={34} />
-          <span className="absolute -bottom-1 -right-1 grid size-[26px] place-items-center rounded-full bg-[#14b39f] text-white ring-[3px] ring-[#12212f]">
+          <span className="absolute -bottom-1 -right-1 grid size-[26px] place-items-center rounded-full bg-navy text-white ring-[3px] ring-navy-dark">
             <CheckMark size={14} />
           </span>
         </motion.span>
       </div>
 
-      {eyebrow && <p className="relative mt-3 text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#f5b83d]">{eyebrow}</p>}
+      {eyebrow && <p className="relative mt-3 text-[11.5px] font-bold uppercase tracking-[0.14em] text-yellow">{eyebrow}</p>}
       <h2 className={`relative ${eyebrow ? 'mt-1' : 'mt-4'} text-[22px] font-bold leading-tight`}>{title}</h2>
       {subtitle && <p className="relative mx-auto mt-1 max-w-[290px] text-[13.5px] leading-snug text-white/70">{subtitle}</p>}
 
@@ -108,7 +108,7 @@ export function Celebration({
 /** Call to action for the dark header */
 export function CelebrationButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="h-[46px] w-full rounded-full bg-ada text-[15px] font-semibold text-white transition active:brightness-110">
+    <button type="button" onClick={onClick} className="h-[46px] w-full rounded-full bg-yellow text-[15px] font-semibold text-navy transition active:brightness-110">
       {children}
     </button>
   )

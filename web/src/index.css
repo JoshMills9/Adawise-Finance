@@ -47,10 +47,10 @@
   --color-disabled: #b0b0b0;
   --color-surface: #f2f2f2;
 
-  /* Adawise accent, taken from the Adawise app (teal buttons; headers and dark cards are #12212f) */
-  --color-ada: #14b39f;
-  --color-ada-dark: #12212f;
-  --color-ada-soft: #e3f6f3;
+  /* Adawise uses the MTN palette: navy accent, navy-dark headings, pale navy fills, yellow on navy */
+  --color-ada: #00547b;
+  --color-ada-dark: #003a5c;
+  --color-ada-soft: #e6eff5;
 
   /* Adawise uses the same MTN Brighter Sans as the MoMo screens */
   --font-ada: "MTN Brighter Sans", "Quicksand Variable", system-ui, sans-serif;
@@ -60,15 +60,16 @@
 @layer components {
   .font-ada {
     font-weight: 400;
-    /* Adawise text and icons use a slate ink; the MoMo screens keep the original */
-    --color-ink: #1e2937;
+    /* Adawise text uses the same ink as the MoMo screens */
+    --color-ink: #1a1a1a;
     color: var(--color-ink);
   }
 }
 
-/* Adawise headers and dark cards */
+/* Adawise headers and dark cards: the MoMo navy gradient */
 .ada-card-gradient {
-  background-color: #0E1F2E;
+  background-color: #003a5c;
+  background-image: linear-gradient(180deg, #00547b 0%, #003a5c 100%);
 }
 
 html,
@@ -79,7 +80,7 @@ body,
 
 @media (display-mode: standalone) {
   .app-shell {
-    background-color: #0E1F2E;
+    background-color: #003a5c;
   }
   /* Home-screen app only: inset/100%/dvh can stop short of the bottom edge on iOS, which leaves
      the fixed tab bar floating with a white strip under it. 100lvh is the full screen there.
@@ -95,7 +96,7 @@ body,
   }
   html,
   body {
-    background-color: #0E1F2E;
+    background-color: #003a5c;
   }
   /* env(safe-area-inset-top) reports 0 on iOS 26 standalone — max() ensures a
      10px floor so each header's colour strip clears the system blur on flat-top
@@ -118,7 +119,7 @@ body,
 
 html,
 body {
-  background-color: #0E1F2E;
+  background-color: #003a5c;
 }
 
 body {

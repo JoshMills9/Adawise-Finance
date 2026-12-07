@@ -41,7 +41,7 @@ import { AdaTabBar, TAB_BAR_SPACE } from './AdaTabs'
 import { contributeToGoal, errorText, withdrawAvailable, withdrawFromPocket } from '../lib/adawise'
 import { useBadges, useCircles, useGoals, useRequests, useSaveMe, useUnreadCount, useWallet } from "../lib/goalStore"
 
-const ADA_DARK = '#12212F'
+const ADA_DARK = '#00547B'
 
 type Icon = ComponentType<{ size?: number; style?: CSSProperties }>
 /** Max items per list on the Adawise home; the arrows open the full lists */
@@ -117,7 +117,7 @@ export function Adawise() {
             >
               <BellIcon size={24} />
               {unread > 0 && (
-                <span className="absolute right-[4px] top-[4px] grid h-[19px] min-w-[19px] place-items-center rounded-full bg-white px-1 text-[11px] font-bold text-ink">
+                <span className="absolute right-[4px] top-[4px] grid h-[19px] min-w-[19px] place-items-center rounded-full bg-yellow px-1 text-[11px] font-bold text-navy">
                   {unread}
                 </span>
               )}
@@ -128,7 +128,7 @@ export function Adawise() {
         {/* Wallet card: negative top margin pulls it up to overlap the navy curve */}
         <div className="ada-wallet-card relative flex flex-col bg-white shadow-[0_6px_20px_rgba(8,36,38,0.14)]">
           {/* "My savings" tag */}
-          <span className="ada-wallet-tag absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] rounded-tl-[inherit] bg-ada px-[10px] py-[4px] font-semibold text-white">
+          <span className="ada-wallet-tag absolute left-0 top-0 flex items-center gap-1 rounded-br-[9px] rounded-tl-[inherit] bg-yellow px-[10px] py-[4px] font-semibold text-navy">
             <WalletIcon size={12} /> My savings
           </span>
           {/* Eye toggle */}
@@ -197,8 +197,8 @@ export function Adawise() {
       <section className="ada-s2">
         <h2 className="ada-quick-h2 font-medium text-ink">Quick actions</h2>
         <div className="ada-qtile-grid grid grid-cols-2 px-[18px]">
-          <QuickTile icon={FlagIcon} title="Create goal" subtitle="Save on your own" tileColor="#0B7F70" onClick={() => navigate('/adawise/new-goal')} />
-          <QuickTile icon={UsersIcon} title="Create circle" subtitle="Save with others" tileColor="#12212f" onClick={() => navigate('/adawise/new-circle')} />
+          <QuickTile icon={FlagIcon} title="Create goal" subtitle="Save on your own" tileColor="#00547b" onClick={() => navigate('/adawise/new-goal')} />
+          <QuickTile icon={UsersIcon} title="Create circle" subtitle="Save with others" tileColor="#003a5c" onClick={() => navigate('/adawise/new-circle')} />
         </div>
       </section>
 
@@ -250,10 +250,10 @@ export function Adawise() {
             label="Save Me left"
             value={`${saveMe.left} of ${saveMe.allowed}`}
             note="Resets 1 Jan"
-            tone="from-[#12212f] to-[#2a4a63]"
+            tone="from-[#003a5c] to-[#00547b]"
           />
-          <Highlight icon={BadgeIcon} image="badges" label="WiseBadges" value={`${badges.filter((b) => b.earned).length} of ${badges.length}`} note="3, 6, 9 & 12-month milestones" tone="from-[#12212f] to-[#33566f]" onClick={() => navigate('/adawise/badges')} />
-          <Highlight icon={UsersIcon} image="circles" label="Active circles" value={String(circles.length)} note="Growing" tone="from-[#12212f] to-[#264257]" />
+          <Highlight icon={BadgeIcon} image="badges" label="WiseBadges" value={`${badges.filter((b) => b.earned).length} of ${badges.length}`} note="3, 6, 9 & 12-month milestones" tone="from-[#003a5c] to-[#0a6a96]" onClick={() => navigate('/adawise/badges')} />
+          <Highlight icon={UsersIcon} image="circles" label="Active circles" value={String(circles.length)} note="Growing" tone="from-[#003a5c] to-[#005f8a]" />
         </section>
       )}
 

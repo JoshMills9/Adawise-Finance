@@ -617,6 +617,7 @@ export function PeopleSheet({
   title,
   subtitle,
   action,
+  min = 1,
   max,
   selected,
   onClose,
@@ -627,6 +628,8 @@ export function PeopleSheet({
   subtitle: string
   /** Label on the confirm button. */
   action: string
+  /** How many people must be chosen before confirming. */
+  min?: number
   /** How many people can be chosen in total. */
   max: number
   selected: Contact[]
@@ -734,8 +737,8 @@ export function PeopleSheet({
       />
 
       <div className="mt-5">
-        <PrimaryButton disabled={list.length === 0} onClick={() => (onDone(list), onClose())}>
-          {action}
+        <PrimaryButton disabled={list.length < min} onClick={() => (onDone(list), onClose())}>
+          {list.length < min ? `Add ${min - list.length} more` : action}
         </PrimaryButton>
       </div>
     </Sheet>

@@ -63,7 +63,7 @@ export function AdaTabBar({ inline = false }: { inline?: boolean }) {
               onClick={() => !active && navigate(to, { replace: true })}
               className={`ada-tab-btn relative flex flex-1 flex-col items-center gap-[4px] ${active ? 'text-ada-dark' : 'text-[#8a96a0]'}`}
             >
-              {active && <span className="absolute top-0 h-[3px] w-[28px] rounded-full bg-ada" />}
+              {active && <span className="absolute top-0 h-[3px] w-[28px] rounded-full bg-yellow" />}
               <span className="ada-tab-icon">
                 <I style={{ width: 'clamp(22px,2.9dvh,25px)', height: 'clamp(22px,2.9dvh,25px)' }} />
               </span>
@@ -115,7 +115,7 @@ function CreateButton({ label, onClick }: { label: string; onClick: () => void }
     <button
       type="button"
       onClick={onClick}
-      className="flex h-[40px] shrink-0 items-center gap-1 rounded-full bg-ada pl-3 pr-4 text-[14px] font-semibold text-white active:brightness-110"
+      className="flex h-[40px] shrink-0 items-center gap-1 rounded-full bg-yellow pl-3 pr-4 text-[14px] font-semibold text-navy active:brightness-110"
     >
       <PlusIcon size={18} />
       {label}

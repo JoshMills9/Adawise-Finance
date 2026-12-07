@@ -11,7 +11,7 @@ import { BulbIcon, CheckMark } from './goalIcons'
 import { ChevronRight } from './icons'
 
 export type Icon = ComponentType<{ size?: number }>
-export const ADA_DARK = '#12212F'
+export const ADA_DARK = '#00547B'
 export const DEMO_WALLET = '241 234 567'
 export const DEMO_NAME = 'Ama Mensah'
 export const card = 'rounded-[16px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.05)]'
@@ -79,7 +79,7 @@ export function ShowAllToggle({ count, open, onToggle }: { count: number; open: 
 
 export function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="grid size-11 place-items-center active:opacity-60">
+    <button type="button" aria-label={label} onClick={onClick} className="grid size-11 place-items-center text-yellow active:opacity-60">
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         {children}
       </svg>
@@ -133,7 +133,7 @@ export function StepBar({ steps, step }: { steps: readonly string[]; step: numbe
     <div className="px-5 pb-4">
       <div className="flex gap-[6px]">
         {steps.map((s, i) => (
-          <span key={s} className={`h-[4px] flex-1 rounded-full transition-colors ${i <= step ? 'bg-ada' : 'bg-white/20'}`} />
+          <span key={s} className={`h-[4px] flex-1 rounded-full transition-colors ${i <= step ? 'bg-yellow' : 'bg-white/20'}`} />
         ))}
       </div>
       <p className="mt-2 text-[12.5px] text-white/70">
@@ -145,13 +145,13 @@ export function StepBar({ steps, step }: { steps: readonly string[]; step: numbe
 
 /* ---------- buttons & inputs ---------- */
 
-export function PrimaryButton({ children, disabled, onClick }: { children: ReactNode; disabled?: boolean; onClick: () => void }) {
+export function PrimaryButton({ children, disabled, onClick, onDark }: { children: ReactNode; disabled?: boolean; onClick: () => void; onDark?: boolean }) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="h-[54px] w-full rounded-full bg-ada text-[16px] font-semibold text-white transition active:brightness-110 disabled:bg-[#c5d0d1]"
+      className={`h-[54px] w-full rounded-full text-[16px] font-semibold transition active:brightness-110 disabled:bg-[#c5d0d1] ${onDark ? 'bg-yellow text-navy disabled:text-white' : 'bg-ada text-white'}`}
     >
       {children}
     </button>
@@ -368,7 +368,7 @@ export function Ring({ value, size = 156, stroke = 12, children }: { value: numb
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke="#14b39f"
+          stroke="#ffffff"
           strokeWidth={stroke}
           strokeLinecap="round"
           fill="none"
@@ -402,13 +402,13 @@ export function Tag({ children, tone = 'grey' }: { children: ReactNode; tone?: '
 export function SuccessRow({ text }: { text: string }) {
   return (
     <div className="flex items-start gap-3 px-4 py-3 text-[14px] text-white/90">
-      <CheckMark size={16} className="mt-[3px] shrink-0 text-ada" />
+      <CheckMark size={16} className="mt-[3px] shrink-0 text-yellow" />
       <span>{text}</span>
     </div>
   )
 }
 
-/** Full-screen teal "done" screen with an animated tick */
+/** Full-screen navy "done" screen with an animated tick */
 export function SuccessScreen({ title, subtitle, rows, action, onAction }: { title: string; subtitle: string; rows: string[]; action: string; onAction: () => void }) {
   return (
     <div className="font-ada ada-card-gradient flex h-full flex-col text-white">
@@ -417,9 +417,9 @@ export function SuccessScreen({ title, subtitle, rows, action, onAction }: { tit
           initial={{ scale: 0.4, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: 'spring', stiffness: 260, damping: 16 }}
-          className="grid size-[96px] place-items-center rounded-full bg-ada shadow-[0_0_0_12px_rgba(20,179,159,0.18)]"
+          className="grid size-[96px] place-items-center rounded-full bg-yellow shadow-[0_0_0_12px_rgba(255,203,5,0.2)]"
         >
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#00547b" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
             <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.25, duration: 0.4 }} />
           </svg>
         </motion.span>
@@ -434,7 +434,7 @@ export function SuccessScreen({ title, subtitle, rows, action, onAction }: { tit
         )}
       </div>
       <div className="pwa-pb px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
-        <PrimaryButton onClick={onAction}>{action}</PrimaryButton>
+        <PrimaryButton onDark onClick={onAction}>{action}</PrimaryButton>
       </div>
     </div>
   )

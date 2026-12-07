@@ -1,5 +1,5 @@
 // First visit to Adawise from MoMo's Save screen: welcome → terms → sign in → Adawise home.
-// In Adawise colours: #12212f bar with white back/close, teal buttons, #12212f / black text.
+// In MTN colours: navy bar with yellow back/close, navy buttons, navy-dark / black text.
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ADA_DARK, BackPath, ClosePath, Field, IconButton, PrimaryButton } from '../components/ada'

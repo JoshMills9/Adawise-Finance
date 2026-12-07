@@ -14,7 +14,7 @@ import {
 import { FrequencyReplies, MIN_DEPOSIT, typedAmount } from './goalChat'
 import { ReviewRow } from './ada'
 import { Glyph } from './goalIcons'
-import { MAX_CIRCLE_MEMBERS, ghs, type Frequency } from '../lib/demoData'
+import { MAX_CIRCLE_INVITES, MIN_CIRCLE_INVITES, ghs, type Frequency } from '../lib/demoData'
 import { FREQUENCIES, addMonths, amountOf, contribution, firstName, longDate, perLabel } from '../lib/format'
 import type { Contact } from '../lib/goalStore'
 
@@ -79,9 +79,10 @@ function MemberReplies({ api }: { api: ChatApi<CircleDraft> }) {
       <PeopleSheet
         open={sheet}
         title="Invite members"
-        subtitle={`Up to ${MAX_CIRCLE_MEMBERS - 1} people besides you.`}
+        subtitle={`Add ${MIN_CIRCLE_INVITES} or ${MAX_CIRCLE_INVITES} people besides you.`}
         action="Done"
-        max={MAX_CIRCLE_MEMBERS - 1}
+        min={MIN_CIRCLE_INVITES}
+        max={MAX_CIRCLE_INVITES}
         selected={api.d.members}
         onClose={() => setSheet(false)}
         onDone={(people) => api.commit({ members: people })}
