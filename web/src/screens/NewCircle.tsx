@@ -120,6 +120,7 @@ export function NewCircle() {
 
   const paySheet = (
     <PaymentSheet
+      setupPin={!onboarding.isDone()}
       open={paying}
       amount={deposit}
       goalName={d.name.trim()}

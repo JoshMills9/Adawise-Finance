@@ -525,6 +525,7 @@ export function MoneySheet({
   run,
   onClose,
   onDone,
+  setupPin,
 }: {
   open: boolean
   mode: 'deposit' | 'withdraw'
@@ -539,8 +540,10 @@ export function MoneySheet({
   run?: (amount: number, pin?: string) => Promise<unknown>
   onClose: () => void
   onDone: (amount: number) => void
+  /** First deposit: create a withdrawal PIN before paying, if there isn't one yet */
+  setupPin?: boolean
 }) {
-  const [stage, setStage] = useState<'amount' | 'confirm' | 'pin' | 'processing' | 'failed'>('amount')
+  const [stage, setStage] = useState<'amount' | 'confirm' | 'pin' | 'check-pin' | 'create-pin' | 'processing' | 'failed'>('amount')
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
   // The PIN is asked once per opening; a retry after a failed payment doesn't ask again (unless the PIN was the problem)
@@ -556,6 +559,17 @@ export function MoneySheet({
     setStage(fixedAmount ? 'confirm' : 'amount')
     setValue(fixedAmount ? String(fixedAmount) : initialAmount ? String(Math.round(initialAmount * 100) / 100) : '')
     setPin(null)
+    if (!setupPin) return
+    setStage('check-pin')
+    let live = true
+    // Can't tell (offline, server trouble): don't hold up the deposit; the first withdrawal asks anyway
+    withdrawPinStatus().then(
+      (s) => live && setStage(s.hasPin === false ? 'create-pin' : 'confirm'),
+      () => live && setStage('confirm'),
+    )
+    return () => {
+      live = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, fixedAmount])
 
@@ -670,6 +684,10 @@ export function MoneySheet({
           onCancel={() => setStage('confirm')}
         />
       )}
+
+      {stage === 'check-pin' && <Processing title="One moment…" subtitle="Keeping your money safe" />}
+
+      {stage === 'create-pin' && <WithdrawPinStep onVerified={() => setStage('confirm')} onUnavailable={() => setStage('confirm')} onCancel={onClose} />}
 
       {stage === 'processing' && <Processing title="Processing…" subtitle="Waiting for MoMo confirmation" />}
 
@@ -791,15 +809,17 @@ export function PaymentSheet({
   run,
   onCancel,
   onApproved,
+  setupPin,
 }: {
   open: boolean
   amount: number
   goalName: string
+  setupPin?: boolean
   run?: (amount: number) => Promise<unknown>
   onCancel: () => void
   onApproved: () => void
 }) {
-  return <MoneySheet open={open} mode="deposit" title="Confirm payment" to={goalName} fixedAmount={amount} run={run} onClose={onCancel} onDone={() => onApproved()} />
+  return <MoneySheet open={open} mode="deposit" title="Confirm payment" to={goalName} fixedAmount={amount} run={run} onClose={onCancel} onDone={() => onApproved()} setupPin={setupPin} />
 }
 
 /** Back to wherever a screen was opened from; `fallback` if it was opened directly */
@@ -813,7 +833,18 @@ export function goBack(navigate: NavigateFunction, fallback = "/adawise") {
  * Both happen on the Adawise server, which counts wrong tries and pauses withdrawals after too many.
  * `onVerified` gets the checked PIN, for calls that send it along (wallet withdrawals).
  */
-export function WithdrawPinStep({ subtitle, onVerified, onCancel }: { subtitle?: string; onVerified: (pin: string) => void; onCancel: () => void }) {
+export function WithdrawPinStep({
+  subtitle,
+  onVerified,
+  onCancel,
+  onUnavailable,
+}: {
+  subtitle?: string
+  onVerified: (pin: string) => void
+  onCancel: () => void
+  /** Called instead of showing the error when the PIN can't be saved or checked (network, server) */
+  onUnavailable?: () => void
+}) {
   const [step, setStep] = useState<'loading' | 'enter' | 'create' | 'confirm' | 'checking'>('loading')
   const [back, setBack] = useState<'enter' | 'confirm'>('enter')
   const [firstPin, setFirstPin] = useState('')
@@ -872,6 +903,7 @@ export function WithdrawPinStep({ subtitle, onVerified, onCancel }: { subtitle?:
         else wrong(errorText(e))
       } else {
         // Network or other server trouble: start this step again
+        if (onUnavailable) return onUnavailable()
         setStep(from === 'enter' ? 'enter' : 'create')
         wrong(errorText(e))
       }
