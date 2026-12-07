@@ -199,6 +199,7 @@ function Wizard({
 
   const paySheet = (
     <PaymentSheet
+      setupPin
       open={paying}
       amount={depositAmt}
       goalName={d.name.trim()}
@@ -486,6 +487,7 @@ function Resume({ goal, onLeave, onFresh, onDone }: { goal: UnfundedGoal; onLeav
         </PrimaryButton>
       </div>
       <PaymentSheet
+        setupPin
         open={paying}
         amount={amt}
         goalName={goal.name}
