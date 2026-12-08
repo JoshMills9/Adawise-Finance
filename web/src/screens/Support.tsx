@@ -1,12 +1,13 @@
-// Help & Support: reach the Adawise team over email or WhatsApp.
+// Help & Support: reach the Adawise team over email, phone or WhatsApp.
 import { useNavigate } from 'react-router-dom'
 import { ADA_DARK, DetailHeader, card, goBack, type Icon } from '../components/ada'
-import { ChevronRight, LifebuoyIcon, MailIcon, WhatsAppIcon } from '../components/icons'
+import { AirtimeIcon, ChevronRight, LifebuoyIcon, MailIcon, WhatsAppIcon } from '../components/icons'
 import { useThemeColor } from '../lib/useThemeColor'
 
 // TODO: replace with the real Adawise support details.
 const SUPPORT_EMAIL = 'support@theadawiseapp.com'
-const SUPPORT_WHATSAPP = '+233200000000' // international format, no spaces
+const SUPPORT_PHONE = '+233241380745'
+const SUPPORT_WHATSAPP = '+233241380745' // international format, no spaces
 const SUPPORT_SUBJECT = 'Adawise support request'
 
 export function Support() {
@@ -15,6 +16,9 @@ export function Support() {
 
   const email = () => {
     window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(SUPPORT_SUBJECT)}`
+  }
+  const phone = () => {
+    window.location.href = `tel:${SUPPORT_PHONE}`
   }
   const whatsapp = () => {
     const number = SUPPORT_WHATSAPP.replace(/[^0-9]/g, '')
@@ -40,6 +44,12 @@ export function Support() {
             title="Email us"
             desc={SUPPORT_EMAIL}
             onClick={email}
+          />
+          <ContactRow
+            icon={AirtimeIcon}
+            title="Call us"
+            desc={SUPPORT_PHONE}
+            onClick={phone}
           />
           <ContactRow
             icon={WhatsAppIcon}
